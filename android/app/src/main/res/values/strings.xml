@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="running_timers_channel">Running timers</string>
+    <string name="pause_timer">Pause %1$s</string>
+    <string name="pausing">Pausing…</string>
+    <string name="pause_failed">Couldn\'t pause %1$s. Check your connection and try again.</string>
+    <string name="expired">Expired</string>
+    <string name="ends_at">Ends %1$s</string>
+    <string name="expired_at">Expired %1$s</string>
+    <string name="ending_soon_chime_channel">Timers ending soon (with chime)</string>
+    <string name="ending_soon_quiet_channel">Timers ending soon (no chime)</string>
+    <string name="ending_soon_speech">Your timer, %1$s, is about to expire.</string>
+    <string name="ending_soon_task_title">Your task in %1$s is about to expire</string>
+    <string name="ending_soon_task_speech">Your task in %1$s is about to expire.</string>
+    <string name="test_alert_text">This is a test.</string>
+    <string name="ending_soon_title">%1$s is ending soon</string>
+    <string name="ending_soon_text">Ends %1$s. 90%% of its time has passed.</string>
+</resources>
