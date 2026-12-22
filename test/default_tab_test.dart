@@ -22,6 +22,7 @@ void main() {
     Size size, {
     bool runningProject = false,
     bool runningTimer = false,
+    bool extraProject = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -35,6 +36,13 @@ void main() {
           colorHex: '#8EC5FF',
           hourlyRateCents: 6000,
         ),
+        if (extraProject)
+          const Project(
+            id: 'q',
+            name: 'Blog',
+            colorHex: '#7FE0AE',
+            hourlyRateCents: 4000,
+          ),
       ],
       timers: [
         WorkTimer(
@@ -56,7 +64,7 @@ void main() {
     addTearDown(store.dispose);
     if (runningProject) {
       await store.load();
-      await store.startTask(store.projects.single);
+      await store.startTask(store.projectById('p')!);
     }
     await tester.pumpWidget(
       WorkTimerApp(
@@ -67,7 +75,9 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // A running timer keeps the clock going, so it never settles.
+    await tester.pump();
+    await tester.pump();
   }
 
   for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
@@ -121,5 +131,28 @@ void main() {
     await pump(tester, desktop);
     expect(find.byType(WorkTimerLogo), findsOneWidget);
     expect(find.byKey(const ValueKey('home-menu')), findsNothing);
+  });
+
+  testWidgets('a running project leads, with its timer as the reading', (
+    tester,
+  ) async {
+    await pump(tester, phone, runningProject: true, extraProject: true);
+    expect(find.text('Running'), findsOneWidget);
+    expect(find.text('Others'), findsOneWidget);
+    expect(find.text('working now'), findsOneWidget);
+    expect(find.text('00:00:00'), findsOneWidget);
+    expect(find.text(r'$0.00'), findsOneWidget); // Only the other project.
+    expect(
+      tester.getTopLeft(find.text('Shop')).dy,
+      lessThan(tester.getTopLeft(find.text('Blog')).dy),
+    );
+  });
+
+  testWidgets('no headings when every project is in one group', (tester) async {
+    await pump(tester, phone, runningProject: true);
+    expect(find.text('Running'), findsNothing);
+    expect(find.text('Others'), findsNothing);
+    await pump(tester, phone, extraProject: true);
+    expect(find.text('Others'), findsNothing);
   });
 }

@@ -20,11 +20,12 @@ class ProjectTile extends StatelessWidget {
   final bool wide;
   final VoidCallback onOpen;
 
+  bool get _isRunning => project.taskTimer?.isRunning ?? false;
+
   String get _taskLabel {
     final timer = project.taskTimer;
     if (timer == null) return 'No running task';
-    final time = clock(timer.totalAt(now));
-    return timer.isRunning ? 'Working, $time' : 'Paused at $time';
+    return _isRunning ? 'Working' : 'Paused at ${clock(timer.totalAt(now))}';
   }
 
   /// `Task ends Today, 5:00 PM`.
@@ -66,12 +67,16 @@ class ProjectTile extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  money(project.earnedCentsIn(now)),
+                  _isRunning
+                      ? clock(project.taskTimer!.totalAt(now))
+                      : money(project.earnedCentsIn(now)),
                   style: BlocksType.clock(wide ? 44 : 30, wide ? 52 : 36),
                 ),
               ),
               Text(
-                'earned in ${monthLabel(now, now)}',
+                _isRunning
+                    ? 'working now'
+                    : 'earned in ${monthLabel(now, now)}',
                 style: BlocksType.body(
                   wide ? 14 : 13,
                   wide ? 20 : 18,
@@ -81,7 +86,12 @@ class ProjectTile extends StatelessWidget {
               if (wide) const Spacer() else const SizedBox(height: 6),
               Text(
                 [
-                  '${rateLabel(project.hourlyRateCents)} · $_taskLabel',
+                  if (_isRunning)
+                    '${rateLabel(project.hourlyRateCents)} · '
+                        '${money(project.earnedCentsIn(now))} earned in '
+                        '${monthLabel(now, now)}'
+                  else
+                    '${rateLabel(project.hourlyRateCents)} · $_taskLabel',
                   ?_taskEndLabel,
                 ].join('\n'),
                 maxLines: wide ? 2 : 3,

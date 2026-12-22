@@ -160,6 +160,34 @@ class _TimersScreenState extends State<TimersScreen>
     _selectedIds = null;
   });
 
+  /// Projects with a running task come first, under their own heading when
+  /// there are others too.
+  _Tiles _projectTiles(bool wide) {
+    final running = [
+      for (final project in _store.projects)
+        if (project.taskTimer?.isRunning ?? false) project,
+    ];
+    final others = [
+      for (final project in _store.projects)
+        if (!running.contains(project)) project,
+    ];
+    _TileSection section(String? title, List<Project> projects) => _TileSection(
+      title,
+      projects.length,
+      (index) => ProjectTile(
+        project: projects[index],
+        now: _store.now,
+        wide: wide,
+        onOpen: () => _openProject(projects[index]),
+      ),
+    );
+    final split = running.isNotEmpty && others.isNotEmpty;
+    return _Tiles([
+      if (running.isNotEmpty) section(split ? 'Running' : null, running),
+      if (others.isNotEmpty) section(split ? 'Others' : null, others),
+    ]);
+  }
+
   Widget _timerTile(WorkTimer timer, {required bool wide}) {
     final selectedIds = _selectedIds;
     void onOpen() =>
@@ -237,10 +265,7 @@ class _TimersScreenState extends State<TimersScreen>
                   final heading = _HomeHeading(
                     tab: tab,
                     wide: wide,
-                    status: switch (tab) {
-                      _HomeTab.timers => _store.timersStatus,
-                      _HomeTab.projects => _store.projectsStatus,
-                    },
+                    status: _store.loadFailed ? "Can't reach server" : null,
                     onSelect: _showTab,
                   );
                   final (addLabel, onAdd, emptyText, tiles) = switch (tab) {
@@ -248,7 +273,7 @@ class _TimersScreenState extends State<TimersScreen>
                       'New timer',
                       _addTimer,
                       'No timers yet. Add one for something you want to track.',
-                      _Tiles(
+                      _Tiles.single(
                         _store.timers.length,
                         (index) => _timerTile(_store.timers[index], wide: wide),
                       ),
@@ -258,15 +283,7 @@ class _TimersScreenState extends State<TimersScreen>
                       _addProject,
                       'No projects yet. Add one to log paid work and see what '
                           'it earns.',
-                      _Tiles(
-                        _store.projects.length,
-                        (index) => ProjectTile(
-                          project: _store.projects[index],
-                          now: _store.now,
-                          wide: wide,
-                          onOpen: () => _openProject(_store.projects[index]),
-                        ),
-                      ),
+                      _projectTiles(wide),
                     ),
                   };
                   return wide
@@ -466,7 +483,9 @@ class _HomeHeading extends StatelessWidget {
 
   final _HomeTab tab;
   final bool wide;
-  final String status;
+
+  /// Only for a problem; null when all is well.
+  final String? status;
   final ValueChanged<_HomeTab> onSelect;
 
   @override
@@ -506,15 +525,17 @@ class _HomeHeading extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          status,
-          style: BlocksType.body(
-            wide ? 15 : 14,
-            wide ? 22 : 20,
-            color: BlocksColors.textMuted,
+        if (status case final status?) ...[
+          const SizedBox(height: 4),
+          Text(
+            status,
+            style: BlocksType.body(
+              wide ? 15 : 14,
+              wide ? 22 : 20,
+              color: BlocksColors.textMuted,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -668,10 +689,33 @@ class _TabMenuItem extends StatelessWidget {
 
 /// What's in a list on the home page.
 class _Tiles {
-  const _Tiles(this.count, this.build);
+  const _Tiles(this.sections);
 
+  _Tiles.single(int count, Widget Function(int index) build)
+    : sections = [if (count > 0) _TileSection(null, count, build)];
+
+  final List<_TileSection> sections;
+
+  int get count => sections.fold(0, (sum, section) => sum + section.count);
+}
+
+/// Tiles under an optional heading.
+class _TileSection {
+  const _TileSection(this.title, this.count, this.build);
+
+  final String? title;
   final int count;
   final Widget Function(int index) build;
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(title, style: BlocksType.display(20, 26, weight: FontWeight.w700));
 }
 
 TextStyle get _emptyStyle =>
@@ -728,10 +772,25 @@ class _PhoneList extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(emptyText, style: _emptyStyle),
                   )
-                : ListView.separated(
-                    itemCount: tiles.count,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, index) => tiles.build(index),
+                : ListView(
+                    children: [
+                      for (final (i, section) in tiles.sections.indexed) ...[
+                        if (section.title case final title?)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              4,
+                              i == 0 ? 0 : 14,
+                              4,
+                              8,
+                            ),
+                            child: _SectionTitle(title),
+                          ),
+                        for (var j = 0; j < section.count; j++) ...[
+                          if (j > 0) const SizedBox(height: 10),
+                          section.build(j),
+                        ],
+                      ],
+                    ],
                   ),
           ),
           const SizedBox(height: 16),
@@ -896,24 +955,34 @@ class _WideList extends StatelessWidget {
                       ),
                     ),
                   ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(40, 0, 40, 40),
-                    sliver: tiles.count == 0
-                        ? SliverToBoxAdapter(
-                            child: Text(emptyText, style: _emptyStyle),
-                          )
-                        : SliverGrid.builder(
-                            gridDelegate:
-                                const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 400,
-                                  mainAxisExtent: 210,
-                                  mainAxisSpacing: 16,
-                                  crossAxisSpacing: 16,
-                                ),
-                            itemCount: tiles.count,
-                            itemBuilder: (_, index) => tiles.build(index),
-                          ),
-                  ),
+                  if (tiles.count == 0)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(40, 0, 40, 40),
+                      sliver: SliverToBoxAdapter(
+                        child: Text(emptyText, style: _emptyStyle),
+                      ),
+                    ),
+                  for (final section in tiles.sections) ...[
+                    if (section.title case final title?)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(40, 0, 40, 12),
+                        sliver: SliverToBoxAdapter(child: _SectionTitle(title)),
+                      ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(40, 0, 40, 28),
+                      sliver: SliverGrid.builder(
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 400,
+                              mainAxisExtent: 210,
+                              mainAxisSpacing: 16,
+                              crossAxisSpacing: 16,
+                            ),
+                        itemCount: section.count,
+                        itemBuilder: (_, index) => section.build(index),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

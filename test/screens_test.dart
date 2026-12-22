@@ -621,18 +621,19 @@ void main() {
   });
 
   for (final size in const [Size(390, 844), Size(1280, 800)]) {
-    testWidgets('the heading only counts running timers at $size', (
+    testWidgets('the heading has no count, only a failure, at $size', (
       tester,
     ) async {
       useSize(tester, size);
       final repository = FakeTimerRepository.sample();
       final store = await pumpTimers(tester, repository);
-      expect(find.text('2 running'), findsOneWidget);
+      expect(find.textContaining('running'), findsNothing);
+      expect(find.text("Can't reach server"), findsNothing);
 
       repository.failRequests = true;
       await store.load();
       await tester.pump();
-      expect(find.text("2 running · Can't reach server"), findsOneWidget);
+      expect(find.text("Can't reach server"), findsOneWidget);
     });
   }
 
