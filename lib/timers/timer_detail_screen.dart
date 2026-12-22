@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/blocks_widgets.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/slide_up_sheet.dart';
+import 'edit_session_form.dart';
 import 'expiry_split.dart';
 import 'timer_actions.dart';
 import 'timers_screen.dart';
@@ -44,6 +45,16 @@ class _TimerDetailScreenState extends State<TimerDetailScreen>
     _sheet.dispose();
     super.dispose();
   }
+
+  void _editSession(WorkTimer timer, TimerSession session) => showForm(
+    context,
+    EditSessionForm(
+      store: widget.store,
+      timer: timer,
+      session: session,
+      onDelete: () => _deleteSession(timer, session),
+    ),
+  );
 
   Future<void> _deleteSession(WorkTimer timer, TimerSession session) async {
     final now = widget.store.now;
@@ -112,8 +123,7 @@ class _TimerDetailScreenState extends State<TimerDetailScreen>
                       isBusy: store.isBusy(timer.id),
                       onToggle: toggle,
                       moreButton: moreButton,
-                      onDeleteSession: (session) =>
-                          _deleteSession(timer, session),
+                      onEditSession: (session) => _editSession(timer, session),
                       isSessionBusy: (session) => store.isBusy(session.id),
                       layout: sideBySide
                           ? _PageLayout.sideBySide
@@ -130,7 +140,7 @@ class _TimerDetailScreenState extends State<TimerDetailScreen>
                       timer: timer,
                       now: now,
                       useTable: useTable,
-                      onDelete: (session) => _deleteSession(timer, session),
+                      onEdit: (session) => _editSession(timer, session),
                       isBusy: (session) => store.isBusy(session.id),
                       sheet: sheet,
                     ),
@@ -156,7 +166,7 @@ class _TimerPage extends StatelessWidget {
     required this.isBusy,
     required this.onToggle,
     required this.moreButton,
-    required this.onDeleteSession,
+    required this.onEditSession,
     required this.isSessionBusy,
     required this.layout,
   });
@@ -166,7 +176,7 @@ class _TimerPage extends StatelessWidget {
   final bool isBusy;
   final VoidCallback onToggle;
   final Widget moreButton;
-  final ValueChanged<TimerSession> onDeleteSession;
+  final ValueChanged<TimerSession> onEditSession;
   final bool Function(TimerSession) isSessionBusy;
   final _PageLayout layout;
 
@@ -307,7 +317,7 @@ class _TimerPage extends StatelessWidget {
             timer: timer,
             now: now,
             useTable: true,
-            onDelete: onDeleteSession,
+            onEdit: onEditSession,
             isBusy: isSessionBusy,
           ),
         ),
@@ -368,7 +378,7 @@ class _SessionsPanel extends StatefulWidget {
     required this.timer,
     required this.now,
     required this.useTable,
-    required this.onDelete,
+    required this.onEdit,
     required this.isBusy,
     this.sheet,
   });
@@ -376,7 +386,7 @@ class _SessionsPanel extends StatefulWidget {
   final WorkTimer timer;
   final DateTime now;
   final bool useTable;
-  final ValueChanged<TimerSession> onDelete;
+  final ValueChanged<TimerSession> onEdit;
   final bool Function(TimerSession) isBusy;
 
   /// Null when the panel is always in view.
@@ -512,7 +522,7 @@ class _SessionsPanelState extends State<_SessionsPanel> {
                     highlightedIds: highlighted,
                     highlight: color.pale,
                     onTap: _toggleSelected,
-                    onDelete: widget.onDelete,
+                    onEdit: widget.onEdit,
                     isBusy: widget.isBusy,
                   )
                 : Column(
@@ -527,9 +537,9 @@ class _SessionsPanelState extends State<_SessionsPanel> {
                               ? color.pale
                               : null,
                           onTap: () => _toggleSelected(session),
-                          onDelete: widget.isBusy(session)
+                          onEdit: widget.isBusy(session)
                               ? null
-                              : () => widget.onDelete(session),
+                              : () => widget.onEdit(session),
                         ),
                     ],
                   ),
@@ -593,7 +603,7 @@ class _SessionRow extends StatelessWidget {
     required this.session,
     required this.now,
     required this.onTap,
-    required this.onDelete,
+    required this.onEdit,
     this.color,
   });
 
@@ -602,7 +612,7 @@ class _SessionRow extends StatelessWidget {
   final VoidCallback onTap;
 
   /// Null while it's being deleted.
-  final VoidCallback? onDelete;
+  final VoidCallback? onEdit;
   final Color? color;
 
   @override
@@ -644,7 +654,7 @@ class _SessionRow extends StatelessWidget {
                 lengthLabel(session.lengthAt(now)),
                 style: BlocksType.clock(15, 20),
               ),
-              _DeleteSessionButton(onPressed: onDelete),
+              _EditSessionButton(onPressed: onEdit),
             ],
           ),
         ),
@@ -653,8 +663,8 @@ class _SessionRow extends StatelessWidget {
   }
 }
 
-class _DeleteSessionButton extends StatelessWidget {
-  const _DeleteSessionButton({required this.onPressed});
+class _EditSessionButton extends StatelessWidget {
+  const _EditSessionButton({required this.onPressed});
 
   final VoidCallback? onPressed;
 
@@ -662,9 +672,9 @@ class _DeleteSessionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: onPressed,
-      tooltip: 'Delete session',
+      tooltip: 'Edit session',
       visualDensity: VisualDensity.compact,
-      icon: const Icon(Icons.delete_outline_rounded, size: 22),
+      icon: const Icon(Icons.edit_outlined, size: 22),
       color: BlocksColors.inkMuted,
     );
   }
@@ -678,7 +688,7 @@ class _SessionsTable extends StatelessWidget {
     required this.highlightedIds,
     required this.highlight,
     required this.onTap,
-    required this.onDelete,
+    required this.onEdit,
     required this.isBusy,
   });
 
@@ -688,7 +698,7 @@ class _SessionsTable extends StatelessWidget {
   final Set<String?> highlightedIds;
   final Color highlight;
   final ValueChanged<TimerSession> onTap;
-  final ValueChanged<TimerSession> onDelete;
+  final ValueChanged<TimerSession> onEdit;
   final bool Function(TimerSession) isBusy;
 
   @override
@@ -773,8 +783,8 @@ class _SessionsTable extends StatelessWidget {
               ),
               TableCell(
                 verticalAlignment: TableCellVerticalAlignment.middle,
-                child: _DeleteSessionButton(
-                  onPressed: isBusy(session) ? null : () => onDelete(session),
+                child: _EditSessionButton(
+                  onPressed: isBusy(session) ? null : () => onEdit(session),
                 ),
               ),
             ],

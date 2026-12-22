@@ -8,6 +8,7 @@ import 'package:work_timer/data/timer_store.dart';
 import 'package:work_timer/main.dart';
 import 'package:work_timer/preview/fake_timer_repository.dart';
 import 'package:work_timer/theme.dart';
+import 'package:work_timer/widgets/blocks_widgets.dart';
 import 'package:work_timer/timers/timers_screen.dart';
 
 const _sizes = {
@@ -105,14 +106,18 @@ void main() {
         final store = await openTimer(tester, size);
         await open(tester);
         // The newest, so the first row.
-        await tester.tap(find.byTooltip('Delete session').first);
+        await tester.tap(find.byTooltip('Edit session').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete session'));
         await tester.pumpAndSettle();
         expect(find.text('Delete this session?'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(store.timerById('t')!.sessions, hasLength(3));
 
-        await tester.tap(find.byTooltip('Delete session').first);
+        await tester.tap(find.byTooltip('Edit session').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete session'));
         await tester.pumpAndSettle();
         await tester.tap(
           find.descendant(
@@ -126,7 +131,67 @@ void main() {
           's2',
         ]);
         expect(find.text('2 sessions'), findsOneWidget);
-        expect(find.byTooltip('Delete session'), findsNWidgets(2));
+        expect(find.byTooltip('Edit session'), findsNWidgets(2));
+      });
+
+      testWidgets('a session can be shortened, and the end follows', (
+        tester,
+      ) async {
+        final store = await openTimer(tester, size);
+        await open(tester);
+        await tester.tap(find.byTooltip('Edit session').first);
+        await tester.pumpAndSettle();
+        // 5 minutes long to start with.
+        final save = find.widgetWithText(PillButton, 'Save');
+        expect(tester.widget<PillButton>(save).onPressed, isNull);
+        await tester.enterText(find.widgetWithText(TextField, 'Minutes'), '3');
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        final session = store.timerById('t')!.sessions.first;
+        expect(session.startedAt, noon.subtract(const Duration(minutes: 10)));
+        expect(session.endedAt, noon.subtract(const Duration(minutes: 7)));
+      });
+
+      testWidgets('a longer session moves its start to avoid the future', (
+        tester,
+      ) async {
+        final store = await openTimer(tester, size);
+        await open(tester);
+        await tester.tap(find.byTooltip('Edit session').first);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, 'Minutes'), '12');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(PillButton, 'Save'));
+        await tester.pumpAndSettle();
+        // It can only run to now, so it starts earlier, but not before the
+        // previous session ended at 11:45.
+        final session = store.timerById('t')!.sessions.first;
+        expect(session.endedAt, noon);
+        expect(session.startedAt, noon.subtract(const Duration(minutes: 12)));
+      });
+
+      testWidgets('a session too long for its gap is refused', (tester) async {
+        final store = await openTimer(tester, size);
+        await open(tester);
+        await tester.tap(find.byTooltip('Edit session').first);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, 'Minutes'), '30');
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('The longest is 15 minutes'),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<PillButton>(find.widgetWithText(PillButton, 'Save'))
+              .onPressed,
+          isNull,
+        );
+        expect(
+          store.timerById('t')!.sessions.first.endedAt,
+          noon.subtract(const Duration(minutes: 5)),
+        );
       });
 
       testWidgets('tapping opens it, and the close button closes', (
@@ -245,7 +310,9 @@ void main() {
 
   testWidgets('a session can be deleted beside the timer too', (tester) async {
     final store = await openTimer(tester, const Size(1120, 700));
-    await tester.tap(find.byTooltip('Delete session').first);
+    await tester.tap(find.byTooltip('Edit session').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete session'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(of: find.byType(Dialog), matching: find.text('Delete')),

@@ -69,6 +69,13 @@ class DurationControllers {
 
   List<TextEditingController> get all => [days, hours, minutes];
 
+  /// Fills the fields with this long, as days, hours and minutes.
+  void setMinutes(int total) {
+    days.text = total ~/ 1440 == 0 ? '' : '${total ~/ 1440}';
+    hours.text = total ~/ 60 % 24 == 0 ? '' : '${total ~/ 60 % 24}';
+    minutes.text = total % 60 == 0 ? '' : '${total % 60}';
+  }
+
   List<int> get _numbers => [
     for (final field in all) int.tryParse(field.text) ?? 0,
   ];

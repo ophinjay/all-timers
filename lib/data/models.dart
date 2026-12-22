@@ -137,6 +137,23 @@ class WorkTimer {
       runningSession?.lengthAt(now) ?? Duration.zero;
 }
 
+/// Whether work was done with this app, or tracked elsewhere before the
+/// project was added. Stored as `REGULAR` or `EARLIER`.
+enum TaskKind {
+  regular('REGULAR'),
+  earlier('EARLIER');
+
+  const TaskKind(this.value);
+
+  final String value;
+
+  static TaskKind fromValue(String? value) =>
+      values.firstWhere((kind) => kind.value == value, orElse: () => regular);
+}
+
+/// The note on work that was done earlier, which can be changed.
+const earlierWorkNote = 'Work done earlier that was tracked elsewhere';
+
 /// A finished piece of work in a project, and what it earned.
 class CompletedTask {
   const CompletedTask({
@@ -146,9 +163,11 @@ class CompletedTask {
     required this.hourlyRateCents,
     required this.amountCents,
     required this.completedAt,
+    this.kind = TaskKind.regular,
   });
 
   final String id;
+  final TaskKind kind;
 
   /// What was worked on, or empty.
   final String note;

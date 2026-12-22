@@ -149,29 +149,104 @@ class TimerStore extends ChangeNotifier {
   );
 
   /// Deletes one finished session. Throws if the server can't be reached.
-  Future<void> deleteSession(WorkTimer timer, TimerSession session) {
-    List<TimerSession> without(WorkTimer timer) => [
-      for (final other in timer.sessions)
-        if (other.id != session.id) other,
-    ];
+  Future<void> deleteSession(WorkTimer timer, TimerSession session) =>
+      _changeSessions(
+        timer,
+        session,
+        () => _repository.deleteSession(session.id),
+        (sessions) => [
+          for (final other in sessions)
+            if (other.id != session.id) other,
+        ],
+      );
+
+  /// Moves a finished session to this start and end.
+  Future<void> updateSession(
+    WorkTimer timer,
+    TimerSession session, {
+    required DateTime startedAt,
+    required DateTime endedAt,
+  }) => _changeSessions(
+    timer,
+    session,
+    () => _repository.updateSession(
+      session.id,
+      startedAt: startedAt,
+      endedAt: endedAt,
+    ),
+    (sessions) => [
+      for (final other in sessions)
+        if (other.id == session.id)
+          TimerSession(
+            id: other.id,
+            timerId: other.timerId,
+            startedAt: startedAt,
+            endedAt: endedAt,
+          )
+        else
+          other,
+    ],
+  );
+
+  /// Makes a request about one session, then shows the timer's new sessions
+  /// straight away, including on its project if it's a task's.
+  Future<void> _changeSessions(
+    WorkTimer timer,
+    TimerSession session,
+    Future<void> Function() request,
+    List<TimerSession> Function(List<TimerSession>) change,
+  ) => _change({session.id}, request, () {
+    _replaceTimers(
+      (other) => other.id == timer.id
+          ? other.withSessions(change(other.sessions))
+          : other,
+    );
+    final projectId = timer.projectId;
+    if (projectId != null) {
+      _replaceProject(
+        projectId,
+        (project) => project.withTimer(
+          project.timer?.withSessions(change(project.timer!.sessions)),
+        ),
+      );
+    }
+  });
+
+  /// Changes a completed task's note and time. What it earned follows, at the
+  /// rate it was done at.
+  Future<void> updateCompletedTask(
+    Project project,
+    CompletedTask task, {
+    required String note,
+    required int minutes,
+  }) {
+    final amountCents = earnedCents(minutes, task.hourlyRateCents);
     return _change(
-      {session.id},
-      () => _repository.deleteSession(session.id),
-      () {
-        _replaceTimers(
-          (other) =>
-              other.id == timer.id ? other.withSessions(without(other)) : other,
-        );
-        final projectId = timer.projectId;
-        if (projectId != null) {
-          _replaceProject(
-            projectId,
-            (project) => project.withTimer(
-              project.timer?.withSessions(without(project.timer!)),
-            ),
-          );
-        }
-      },
+      {task.id},
+      () => _repository.updateCompletedTask(
+        task.id,
+        note: note,
+        minutes: minutes,
+        amountCents: amountCents,
+      ),
+      () => _replaceProject(
+        project.id,
+        (project) => project.withCompletedTasks([
+          for (final other in project.completedTasks)
+            if (other.id == task.id)
+              CompletedTask(
+                id: task.id,
+                kind: task.kind,
+                note: note,
+                minutes: minutes,
+                hourlyRateCents: task.hourlyRateCents,
+                amountCents: amountCents,
+                completedAt: task.completedAt,
+              )
+            else
+              other,
+        ]),
+      ),
     );
   }
 

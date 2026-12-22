@@ -11,6 +11,7 @@ import '../widgets/blocks_widgets.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/slide_up_sheet.dart';
 import 'complete_task_dialog.dart';
+import 'edit_task_form.dart';
 import 'tasks_list.dart';
 
 enum _MenuAction { discardTask, deleteProject }
@@ -104,6 +105,16 @@ class _ProjectScreenState extends State<ProjectScreen>
       failure: "Couldn't delete ${project.name}.",
     );
   }
+
+  void _editTask(Project project, CompletedTask task) => showForm(
+    context,
+    EditTaskForm(
+      store: _store,
+      project: project,
+      task: task,
+      onDelete: () => _deleteTask(project, task),
+    ),
+  );
 
   Future<void> _deleteTask(Project project, CompletedTask task) async {
     final confirmed = await showConfirmDialog(
@@ -404,7 +415,7 @@ class _ProjectScreenState extends State<ProjectScreen>
           padding: padding,
           showTitle: showTitle,
           isBusy: (task) => _store.isBusy(task.id),
-          onDelete: (task) => _deleteTask(project, task),
+          onEdit: (task) => _editTask(project, task),
         );
 
         return Scaffold(

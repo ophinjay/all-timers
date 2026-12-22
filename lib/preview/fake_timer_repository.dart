@@ -258,6 +258,31 @@ class FakeTimerRepository implements TimerRepository {
   }
 
   @override
+  Future<void> updateSession(
+    String sessionId, {
+    required DateTime startedAt,
+    required DateTime endedAt,
+  }) async {
+    _check();
+    for (final timer in List.of(_timers)) {
+      if (timer.sessions.any((session) => session.id == sessionId)) {
+        _replace(timer.id, [
+          for (final session in timer.sessions)
+            if (session.id == sessionId)
+              TimerSession(
+                id: session.id,
+                timerId: session.timerId,
+                startedAt: startedAt,
+                endedAt: endedAt,
+              )
+            else
+              session,
+        ]);
+      }
+    }
+  }
+
+  @override
   Future<void> deleteTimers(Set<String> timerIds) async {
     _check();
     _timers.removeWhere((timer) => timerIds.contains(timer.id));
@@ -282,7 +307,8 @@ class FakeTimerRepository implements TimerRepository {
         if (earlierWork != null)
           CompletedTask(
             id: 'task-${_nextId++}',
-            note: 'Earlier work',
+            kind: TaskKind.earlier,
+            note: earlierWorkNote,
             minutes: earlierWork.minutes,
             hourlyRateCents: earlierWork.hourlyRateCents,
             amountCents: earlierWork.amountCents,
@@ -374,6 +400,33 @@ class FakeTimerRepository implements TimerRepository {
       _projects[index] = project.withCompletedTasks([
         for (final task in project.completedTasks)
           if (task.id != taskId) task,
+      ]);
+    }
+  }
+
+  @override
+  Future<void> updateCompletedTask(
+    String taskId, {
+    required String note,
+    required int minutes,
+    required int amountCents,
+  }) async {
+    _check();
+    for (final (index, project) in _projects.indexed) {
+      _projects[index] = project.withCompletedTasks([
+        for (final task in project.completedTasks)
+          if (task.id == taskId)
+            CompletedTask(
+              id: task.id,
+              kind: task.kind,
+              note: note,
+              minutes: minutes,
+              hourlyRateCents: task.hourlyRateCents,
+              amountCents: amountCents,
+              completedAt: task.completedAt,
+            )
+          else
+            task,
       ]);
     }
   }

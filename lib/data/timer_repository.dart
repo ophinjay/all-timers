@@ -33,6 +33,13 @@ abstract class TimerRepository {
   /// Deletes one session, taking its time off the timer.
   Future<void> deleteSession(String sessionId);
 
+  /// Changes when a finished session started and ended.
+  Future<void> updateSession(
+    String sessionId, {
+    required DateTime startedAt,
+    required DateTime endedAt,
+  });
+
   /// Creates a project, and its timer, with [earlierWork] as a completed task.
   /// If that can't be saved, no project is left.
   Future<void> createProject({
@@ -58,6 +65,14 @@ abstract class TimerRepository {
   Future<void> discardTask(String taskId);
 
   Future<void> deleteCompletedTask(String taskId);
+
+  /// Changes a completed task's note, time and what it earned.
+  Future<void> updateCompletedTask(
+    String taskId, {
+    required String note,
+    required int minutes,
+    required int amountCents,
+  });
 
   /// Fires when anything changes, including from another device.
   Stream<void> get changes;
@@ -195,6 +210,23 @@ class SupabaseTimerRepository implements TimerRepository {
   }
 
   @override
+  Future<void> updateSession(
+    String sessionId, {
+    required DateTime startedAt,
+    required DateTime endedAt,
+  }) async {
+    await _client
+        .from('sessions')
+        .update({
+          'started_at': startedAt.toUtc().toIso8601String(),
+          'ended_at': endedAt.toUtc().toIso8601String(),
+        })
+        .eq('id', sessionId)
+        // Only a finished one, so that this can't stop a running session.
+        .not('ended_at', 'is', null);
+  }
+
+  @override
   Future<void> deleteTimers(Set<String> timerIds) async {
     // The database deletes their sessions too.
     await _client.from('timers').delete().inFilter('id', timerIds.toList());
@@ -223,7 +255,8 @@ class SupabaseTimerRepository implements TimerRepository {
         await _client.from('tasks').insert({
           'project_id': row['id'],
           'status': 'completed',
-          'note': 'Earlier work',
+          'kind': TaskKind.earlier.value,
+          'note': earlierWorkNote,
           'minutes': earlierWork.minutes,
           'hourly_rate_cents': earlierWork.hourlyRateCents,
           'amount_cents': earlierWork.amountCents,
@@ -274,6 +307,20 @@ class SupabaseTimerRepository implements TimerRepository {
     await _client
         .from('tasks')
         .delete()
+        .eq('id', taskId)
+        .eq('status', 'completed');
+  }
+
+  @override
+  Future<void> updateCompletedTask(
+    String taskId, {
+    required String note,
+    required int minutes,
+    required int amountCents,
+  }) async {
+    await _client
+        .from('tasks')
+        .update({'note': note, 'minutes': minutes, 'amount_cents': amountCents})
         .eq('id', taskId)
         .eq('status', 'completed');
   }
@@ -333,7 +380,7 @@ Future<TimerData> fetchTimerData(SupabaseClient client) async {
       () => client
           .from('tasks')
           .select(
-            'id, project_id, status, note, minutes, hourly_rate_cents, '
+            'id, project_id, status, kind, note, minutes, hourly_rate_cents, '
             'amount_cents, created_at, completed_at',
           )
           .order('completed_at', ascending: false)
@@ -360,6 +407,7 @@ Future<TimerData> fetchTimerData(SupabaseClient client) async {
         .add(
           CompletedTask(
             id: id,
+            kind: TaskKind.fromValue(row['kind'] as String?),
             note: row['note'] as String,
             minutes: row['minutes'] as int,
             hourlyRateCents: row['hourly_rate_cents'] as int,

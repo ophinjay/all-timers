@@ -460,11 +460,14 @@ void main() {
     ]);
     await openProject(tester);
     await showTasks(tester);
-    await tap(tester, find.byTooltip('Delete task'));
+    // Deleting is in the edit form.
+    await tap(tester, find.byTooltip('Edit task'));
+    await tap(tester, find.text('Delete task'));
     expect(find.textContaining(r'$10.00 for 60 min'), findsOneWidget);
     await tap(tester, inDialog('Cancel'));
     expect(store.projects.single.completedTasks, hasLength(1));
-    await tap(tester, find.byTooltip('Delete task'));
+    await tap(tester, find.byTooltip('Edit task'));
+    await tap(tester, find.text('Delete task'));
     await tap(tester, inDialog('Delete'));
     expect(store.projects.single.completedTasks, isEmpty);
   });
@@ -626,13 +629,13 @@ void main() {
     expect(find.text('01:00:00'), findsOneWidget);
     expect(find.text('Start working'), findsOneWidget);
     expect(find.text('1 completed'), findsOneWidget);
-    expect(find.byTooltip('Delete task'), findsNothing);
+    expect(find.byTooltip('Edit task'), findsNothing);
 
     await tester.fling(find.text('1 completed'), const Offset(0, -300), 1500);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Delete task'), findsOneWidget);
+    expect(find.byTooltip('Edit task'), findsOneWidget);
     await tap(tester, find.byTooltip('Close tasks'));
-    expect(find.byTooltip('Delete task'), findsNothing);
+    expect(find.byTooltip('Edit task'), findsNothing);
   });
 
   testWidgets('on a wide desktop the tasks sit beside the timer', (
@@ -642,7 +645,7 @@ void main() {
       project(tasks: [done('a', DateTime(2026, 12, 10), 1000)]),
     ]);
     await openProject(tester);
-    expect(find.byTooltip('Delete task'), findsOneWidget);
+    expect(find.byTooltip('Edit task'), findsOneWidget);
     expect(find.byTooltip('Show tasks'), findsNothing);
     expect(find.text('Start working'), findsOneWidget);
   });
@@ -750,6 +753,76 @@ void main() {
     expect(task.amountCents, 15000);
     // Worked out from the two, not the project's rate.
     expect(task.hourlyRateCents, 6000);
+    expect(task.kind, TaskKind.earlier);
+    expect(task.note, earlierWorkNote);
     expect(created.taskTimer, isNull);
+  });
+
+  testWidgets('a completed task can be edited, and what it earned follows', (
+    tester,
+  ) async {
+    final store = await pump(tester, phone, [
+      project(tasks: [done('a', DateTime(2026, 12, 10), 6000)]),
+    ]);
+    await openProject(tester);
+    await showTasks(tester);
+    await tap(tester, find.byTooltip('Edit task'));
+    final save = find.widgetWithText(PillButton, 'Save');
+    bool canSave() => tester.widget<PillButton>(save).onPressed != null;
+    // The 60 minutes it has, to start with.
+    expect(find.widgetWithText(TextField, 'Hours').last, findsOneWidget);
+    expect(canSave(), isFalse);
+
+    // Forgot to stop the timer for a break: 60 minutes was really 25.
+    await tester.enterText(find.widgetWithText(TextField, 'Hours'), '');
+    await tester.enterText(find.widgetWithText(TextField, 'Minutes'), '25');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(r'$25.00 at $60/h (was $60.00)'),
+      findsOneWidget,
+    );
+    expect(canSave(), isTrue);
+    await tap(tester, save);
+
+    final task = store.projects.single.completedTasks.single;
+    expect(task.minutes, 25);
+    expect(task.amountCents, 2500);
+    expect(task.hourlyRateCents, 6000);
+    expect(find.text(r'$25.00'), findsWidgets);
+  });
+
+  testWidgets('earlier work is set apart and has no day', (tester) async {
+    await pump(tester, phone, [
+      project(
+        tasks: [
+          done('a', DateTime(2026, 12, 11), 6000),
+          CompletedTask(
+            id: 'e',
+            kind: TaskKind.earlier,
+            note: earlierWorkNote,
+            minutes: 120,
+            hourlyRateCents: 5000,
+            amountCents: 10000,
+            completedAt: DateTime(2026, 12, 11),
+          ),
+        ],
+      ),
+    ]);
+    await openProject(tester);
+    await showTasks(tester);
+    expect(find.text(earlierWorkNote), findsOneWidget);
+    // No "Today ·" in front of it, unlike a regular task.
+    expect(find.text(r'2h at $50/h'), findsOneWidget);
+    expect(find.textContaining(r'Today · 1h at $60/h'), findsOneWidget);
+    expect(find.textContaining(r'Today · 2h'), findsNothing);
+  });
+
+  test('a task kind is stored as REGULAR or EARLIER', () {
+    expect(TaskKind.regular.value, 'REGULAR');
+    expect(TaskKind.earlier.value, 'EARLIER');
+    expect(TaskKind.fromValue('EARLIER'), TaskKind.earlier);
+    // Anything else, such as no value, is regular.
+    expect(TaskKind.fromValue(null), TaskKind.regular);
+    expect(done('a', DateTime(2026, 12, 11), 100).kind, TaskKind.regular);
   });
 }

@@ -13,7 +13,7 @@ class TasksList extends StatelessWidget {
     required this.now,
     required this.padding,
     required this.isBusy,
-    required this.onDelete,
+    required this.onEdit,
     this.showTitle = true,
   });
 
@@ -21,7 +21,7 @@ class TasksList extends StatelessWidget {
   final DateTime now;
   final double padding;
   final bool Function(CompletedTask) isBusy;
-  final ValueChanged<CompletedTask> onDelete;
+  final ValueChanged<CompletedTask> onEdit;
 
   /// False when something else, like a sheet's header, says "Tasks".
   final bool showTitle;
@@ -77,7 +77,8 @@ class TasksList extends StatelessWidget {
             final CompletedTask task => _CompletedRow(
               task: task,
               now: now,
-              onDelete: isBusy(task) ? null : () => onDelete(task),
+              tint: BlocksColors.forHex(project.colorHex).pale,
+              onEdit: isBusy(task) ? null : () => onEdit(task),
             ),
             (final DateTime time, final int total) => Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 4),
@@ -139,24 +140,38 @@ class _CompletedRow extends StatelessWidget {
   const _CompletedRow({
     required this.task,
     required this.now,
-    required this.onDelete,
+    required this.tint,
+    required this.onEdit,
   });
 
   final CompletedTask task;
   final DateTime now;
-  final VoidCallback? onDelete;
+
+  /// Earlier work is shown on this, to tell it from the rest.
+  final Color tint;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
+    final isEarlier = task.kind == TaskKind.earlier;
     final day = dayLabel(task.completedAt, now);
     final work =
         '${taskMinutesLabel(task.minutes)} at ${rateLabel(task.hourlyRateCents)}';
     final hasNote = task.note.isNotEmpty;
+    // Earlier work has no day of its own, as it wasn't done on the day it was
+    // added.
+    final details = isEarlier || !hasNote ? work : '$day · $work';
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: BlocksColors.track)),
+      margin: isEarlier ? const EdgeInsets.only(top: 8) : null,
+      padding: EdgeInsets.symmetric(
+        vertical: 8,
+        horizontal: isEarlier ? 12 : 0,
       ),
+      decoration: isEarlier
+          ? BoxDecoration(color: tint, borderRadius: BorderRadius.circular(16))
+          : const BoxDecoration(
+              border: Border(bottom: BorderSide(color: BlocksColors.track)),
+            ),
       child: Row(
         children: [
           Expanded(
@@ -168,7 +183,7 @@ class _CompletedRow extends StatelessWidget {
                   style: BlocksType.body(15, 20, weight: FontWeight.w600),
                 ),
                 Text(
-                  hasNote ? '$day · $work' : work,
+                  details,
                   style: BlocksType.body(13, 18, color: BlocksColors.textMuted),
                 ),
               ],
@@ -177,10 +192,10 @@ class _CompletedRow extends StatelessWidget {
           const SizedBox(width: 8),
           Text(money(task.amountCents), style: BlocksType.clock(15, 20)),
           IconButton(
-            onPressed: onDelete,
-            tooltip: 'Delete task',
+            onPressed: onEdit,
+            tooltip: 'Edit task',
             icon: const Icon(
-              Icons.delete_outline_rounded,
+              Icons.edit_outlined,
               size: 20,
               color: BlocksColors.textMuted,
             ),
