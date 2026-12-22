@@ -158,8 +158,8 @@ class CompletedTask {
   final DateTime completedAt;
 }
 
-/// How a task's time is counted: all the timer's sessions, to the nearest minute. The
-/// server does the same in `complete_task`, which has the final say.
+/// How a task's time is counted: all the timer's sessions, rounded up to the
+/// minute. The server's `complete_task` has the final say on what's saved.
 int billableMinutes(Duration worked) => (worked.inMilliseconds / 60000).ceil();
 
 int earnedCents(int minutes, int hourlyRateCents) =>

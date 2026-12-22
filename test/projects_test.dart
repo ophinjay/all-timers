@@ -99,14 +99,13 @@ void main() {
       expect(taskMinutesLabel(1500), '25h');
     });
 
-    test('rounds the same way as the server', () {
-      // The same cases were checked against complete_task.
+    test('counts any started minute as a whole one', () {
       for (final (seconds, minutes, cents) in const [
         (0, 0, 0),
-        (29, 0, 0),
-        (30, 1, 167),
-        (89, 1, 167),
-        (90, 2, 333),
+        (1, 1, 167),
+        (29, 1, 167),
+        (60, 1, 167),
+        (61, 2, 333),
         (5700, 95, 15833),
       ]) {
         expect(billableMinutes(Duration(seconds: seconds)), minutes);

@@ -22,7 +22,9 @@ enum AlertSound: String {
 final class AlertPlayer: NSObject, NSSoundDelegate, AVSpeechSynthesizerDelegate {
   private let chime = Bundle.main.url(forResource: "chime", withExtension: "wav")
     .flatMap { NSSound(contentsOf: $0, byReference: true) }
-  private let speech = AVSpeechSynthesizer()
+  // Only used on the main thread. NSObject subclasses count as Sendable, and
+  // the synthesizer isn't, which the compiler warns about.
+  nonisolated(unsafe) private let speech = AVSpeechSynthesizer()
   /// Waiting for the chime to finish.
   private var messages: [String] = []
   private var activity: NSObjectProtocol?
