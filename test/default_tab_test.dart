@@ -6,6 +6,7 @@ import 'package:work_timer/main.dart';
 import 'package:work_timer/preview/fake_timer_repository.dart';
 import 'package:work_timer/theme.dart';
 import 'package:work_timer/timers/timers_screen.dart';
+import 'package:work_timer/widgets/blocks_widgets.dart';
 import 'package:work_timer/widgets/logo.dart';
 
 import 'home_tab_helper.dart';
@@ -139,7 +140,10 @@ void main() {
     await pump(tester, phone, runningProject: true, extraProject: true);
     expect(find.text('Running'), findsOneWidget);
     expect(find.text('Others'), findsOneWidget);
-    expect(find.text('working now'), findsOneWidget);
+    expect(find.text('working now'), findsNothing);
+    expect(find.text(r'$0.00 earned on this task'), findsOneWidget);
+    // Only the other project says what it earned in the month.
+    expect(find.textContaining('earned in'), findsOneWidget);
     expect(find.text('00:00:00'), findsOneWidget);
     expect(find.text(r'$0.00'), findsOneWidget); // Only the other project.
     expect(
@@ -155,4 +159,41 @@ void main() {
     await pump(tester, phone, extraProject: true);
     expect(find.text('Others'), findsNothing);
   });
+
+  testWidgets(
+    'a running project page shows the timer and what the task has earned',
+    (tester) async {
+      await pump(tester, phone, runningProject: true);
+      await tester.tap(find.text('Shop'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('00:00:00'), findsOneWidget);
+      expect(find.textContaining('This session'), findsNothing);
+      expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
+      expect(find.text('Pause'), findsOneWidget);
+      expect(find.text('Complete'), findsOneWidget);
+    },
+  );
+
+  for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
+    testWidgets('on $name a project with a task has a pause or resume button', (
+      tester,
+    ) async {
+      await pump(tester, size, runningProject: true, extraProject: true);
+      // Only the running one, not the other project.
+      expect(find.byType(TimerToggleButton), findsOneWidget);
+      await tester.tap(find.byTooltip('Pause Shop'));
+      await tester.pump();
+      await tester.pump();
+      // Paused, it still has its task, so it stays in Running to be resumed.
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.textContaining('Paused'), findsNothing);
+      expect(find.byTooltip('Start Shop'), findsOneWidget);
+      expect(find.byType(TimerToggleButton), findsOneWidget);
+      await tester.tap(find.byTooltip('Start Shop'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byTooltip('Pause Shop'), findsOneWidget);
+    });
+  }
 }

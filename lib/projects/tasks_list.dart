@@ -14,6 +14,7 @@ class TasksList extends StatelessWidget {
     required this.padding,
     required this.isBusy,
     required this.onDelete,
+    this.showTitle = true,
   });
 
   final Project project;
@@ -21,6 +22,9 @@ class TasksList extends StatelessWidget {
   final double padding;
   final bool Function(CompletedTask) isBusy;
   final ValueChanged<CompletedTask> onDelete;
+
+  /// False when something else, like a sheet's header, says "Tasks".
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -51,9 +55,9 @@ class TasksList extends StatelessWidget {
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       sliver: SliverList.builder(
-        itemCount: rows.isEmpty ? 2 : rows.length + 1,
+        itemCount: (rows.isEmpty ? 1 : rows.length) + (showTitle ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index == 0) {
+          if (showTitle && index == 0) {
             return Text(
               'Tasks',
               style: BlocksType.display(20, 26, weight: FontWeight.w700),
@@ -68,7 +72,7 @@ class TasksList extends StatelessWidget {
               ),
             );
           }
-          return switch (rows[index - 1]) {
+          return switch (rows[index - (showTitle ? 1 : 0)]) {
             final WorkTimer timer => _RunningRow(timer: timer),
             final CompletedTask task => _CompletedRow(
               task: task,

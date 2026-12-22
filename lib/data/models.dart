@@ -160,7 +160,7 @@ class CompletedTask {
 
 /// How a task's time is counted: all the timer's sessions, to the nearest minute. The
 /// server does the same in `complete_task`, which has the final say.
-int billableMinutes(Duration worked) => (worked.inMilliseconds / 60000).round();
+int billableMinutes(Duration worked) => (worked.inMilliseconds / 60000).ceil();
 
 int earnedCents(int minutes, int hourlyRateCents) =>
     (minutes * hourlyRateCents / 60).round();
@@ -199,6 +199,13 @@ class Project {
 
   /// The timer, if it's on a task.
   WorkTimer? get taskTimer => runningTaskId == null ? null : timer;
+
+  /// What the current task has earned so far, worked out as it will be when
+  /// it's completed. Zero with no task.
+  int taskEarnedCentsAt(DateTime now) => earnedCents(
+    billableMinutes(taskTimer?.totalAt(now) ?? Duration.zero),
+    hourlyRateCents,
+  );
 
   Project withTimer(WorkTimer? timer) =>
       _copy(timer, runningTaskId, completedTasks);

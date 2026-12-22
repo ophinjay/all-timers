@@ -57,11 +57,13 @@ class OutlinedPillButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.height = 56,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +75,7 @@ class OutlinedPillButton extends StatelessWidget {
       icon: icon == null ? null : Icon(icon, size: 22),
       label: Text(label),
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 56),
+        minimumSize: Size(0, height),
         padding: const EdgeInsets.symmetric(horizontal: 24),
         backgroundColor: BlocksColors.surface,
         foregroundColor: BlocksColors.ink,

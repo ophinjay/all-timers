@@ -5,12 +5,14 @@ import '../data/models.dart';
 import '../data/timer_store.dart';
 import '../format.dart';
 import '../projects/new_project_form.dart';
+import '../projects/project_actions.dart';
 import '../projects/project_screen.dart';
 import '../projects/project_tile.dart';
 import '../theme.dart';
 import '../widgets/blocks_widgets.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/logo.dart';
+import '../widgets/selection.dart';
 import 'timer_actions.dart';
 import 'alert_sound_dialog.dart';
 import 'new_timer_form.dart';
@@ -75,13 +77,15 @@ class _TimersScreenState extends State<TimersScreen>
     super.dispose();
   }
 
-  /// Timers can be deleted elsewhere while they're selected here.
+  /// Timers and projects can be deleted elsewhere while they're selected here.
   void _dropMissingFromSelection() {
     final selected = _selectedIds;
     if (selected == null) return;
     final remaining = {
       for (final timer in _store.timers)
         if (selected.contains(timer.id)) timer.id,
+      for (final project in _store.projects)
+        if (selected.contains(project.id)) project.id,
     };
     if (remaining.length != selected.length) _setSelection(remaining);
   }
@@ -89,12 +93,10 @@ class _TimersScreenState extends State<TimersScreen>
   void _setSelection(Set<String>? ids) =>
       setState(() => _selectedIds = ids == null || ids.isEmpty ? null : ids);
 
-  void _toggleSelected(WorkTimer timer) {
+  void _toggleSelected(String id) {
     final selected = _selectedIds ?? const {};
     _setSelection(
-      selected.contains(timer.id)
-          ? selected.difference({timer.id})
-          : {...selected, timer.id},
+      selected.contains(id) ? selected.difference({id}) : {...selected, id},
     );
   }
 
@@ -105,6 +107,15 @@ class _TimersScreenState extends State<TimersScreen>
     ];
     final done = await confirmTimerAction(context, _store, action, timers);
     // After a failure the selection stays, ready to try again.
+    if (done && mounted) _setSelection(null);
+  }
+
+  Future<void> _deleteSelectedProjects() async {
+    final projects = [
+      for (final project in _store.projects)
+        if (_selectedIds?.contains(project.id) ?? false) project,
+    ];
+    final done = await confirmDeleteProjects(context, _store, projects);
     if (done && mounted) _setSelection(null);
   }
 
@@ -160,27 +171,38 @@ class _TimersScreenState extends State<TimersScreen>
     _selectedIds = null;
   });
 
-  /// Projects with a running task come first, under their own heading when
+  /// Projects with a task, running or paused, come first, under their own heading when
   /// there are others too.
   _Tiles _projectTiles(bool wide) {
     final running = [
       for (final project in _store.projects)
-        if (project.taskTimer?.isRunning ?? false) project,
+        if (project.taskTimer != null) project,
     ];
     final others = [
       for (final project in _store.projects)
         if (!running.contains(project)) project,
     ];
-    _TileSection section(String? title, List<Project> projects) => _TileSection(
-      title,
-      projects.length,
-      (index) => ProjectTile(
-        project: projects[index],
-        now: _store.now,
-        wide: wide,
-        onOpen: () => _openProject(projects[index]),
-      ),
-    );
+    final selectedIds = _selectedIds;
+    _TileSection section(String? title, List<Project> projects) =>
+        _TileSection(title, projects.length, (index) {
+          final project = projects[index];
+          return ProjectTile(
+            project: project,
+            now: _store.now,
+            wide: wide,
+            isBusy:
+                _store.isBusy(project.id) ||
+                (project.timer != null && _store.isBusy(project.timer!.id)),
+            isSelected: selectedIds?.contains(project.id),
+            onOpen: () => selectedIds == null
+                ? _openProject(project)
+                : _toggleSelected(project.id),
+            onLongPress: () => _toggleSelected(project.id),
+            onToggle: project.taskTimer == null
+                ? null
+                : () => toggleTimer(context, _store, project.taskTimer!),
+          );
+        });
     final split = running.isNotEmpty && others.isNotEmpty;
     return _Tiles([
       if (running.isNotEmpty) section(split ? 'Running' : null, running),
@@ -188,10 +210,66 @@ class _TimersScreenState extends State<TimersScreen>
     ]);
   }
 
+  Widget _selectionBar(bool wide, Set<String> selectedIds, _HomeTab tab) {
+    final VoidCallback onSelectAll;
+    final int total;
+    final List<Widget> actions;
+    switch (tab) {
+      case _HomeTab.timers:
+        final selected = [
+          for (final timer in _store.timers)
+            if (selectedIds.contains(timer.id)) timer,
+        ];
+        final isBusy = selected.any((timer) => _store.isBusy(timer.id));
+        VoidCallback? run(TimerAction action) =>
+            isBusy || !action.appliesTo(selected)
+            ? null
+            : () => _runOnSelected(action);
+        total = _store.timers.length;
+        onSelectAll = () =>
+            _setSelection({for (final timer in _store.timers) timer.id});
+        actions = [
+          OutlinedPillButton(
+            label: TimerAction.reset.label,
+            icon: TimerAction.reset.icon,
+            onPressed: run(TimerAction.reset),
+          ),
+          PillButton(
+            label: TimerAction.delete.label,
+            icon: TimerAction.delete.icon,
+            onPressed: run(TimerAction.delete),
+          ),
+        ];
+      case _HomeTab.projects:
+        final isBusy = _store.projects.any(
+          (project) =>
+              selectedIds.contains(project.id) && _store.isBusy(project.id),
+        );
+        total = _store.projects.length;
+        onSelectAll = () =>
+            _setSelection({for (final project in _store.projects) project.id});
+        actions = [
+          PillButton(
+            label: 'Delete',
+            icon: Icons.delete_outline_rounded,
+            onPressed: isBusy ? null : _deleteSelectedProjects,
+          ),
+        ];
+    }
+    return _SelectionBar(
+      wide: wide,
+      selectedCount: selectedIds.length,
+      totalCount: total,
+      onSelect: () => _setSelection(null),
+      onSelectAll: onSelectAll,
+      actions: actions,
+    );
+  }
+
   Widget _timerTile(WorkTimer timer, {required bool wide}) {
     final selectedIds = _selectedIds;
     void onOpen() =>
-        selectedIds == null ? _open(timer) : _toggleSelected(timer);
+        selectedIds == null ? _open(timer) : _toggleSelected(timer.id);
     final isBusy = _store.isBusy(timer.id);
     return wide
         ? _WideTile(
@@ -200,7 +278,7 @@ class _TimersScreenState extends State<TimersScreen>
             isBusy: isBusy,
             isSelected: selectedIds?.contains(timer.id),
             onOpen: onOpen,
-            onLongPress: () => _toggleSelected(timer),
+            onLongPress: () => _toggleSelected(timer.id),
             onToggle: () => _toggle(timer),
           )
         : _PhoneTile(
@@ -209,7 +287,7 @@ class _TimersScreenState extends State<TimersScreen>
             isBusy: isBusy,
             isSelected: selectedIds?.contains(timer.id),
             onOpen: onOpen,
-            onLongPress: () => _toggleSelected(timer),
+            onLongPress: () => _toggleSelected(timer.id),
             onToggle: () => _toggle(timer),
           );
   }
@@ -255,13 +333,7 @@ class _TimersScreenState extends State<TimersScreen>
                   final tab = _tab ??= _defaultTab;
                   final selectionBar = selectedIds == null
                       ? null
-                      : _SelectionBar(
-                          wide: wide,
-                          store: _store,
-                          selectedIds: selectedIds,
-                          onSelect: _setSelection,
-                          onAction: _runOnSelected,
-                        );
+                      : _selectionBar(wide, selectedIds, tab);
                   final heading = _HomeHeading(
                     tab: tab,
                     wide: wide,
@@ -831,7 +903,7 @@ class _PhoneTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: timerBackground(timer),
-      shape: _tileShape(26, isSelected),
+      shape: tileShape(26, isSelected),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
@@ -881,7 +953,7 @@ class _PhoneTile extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (isSelected case final isSelected?)
-                _SelectionMark(isSelected: isSelected, isBusy: isBusy)
+                SelectionMark(isSelected: isSelected, isBusy: isBusy)
               else
                 TimerToggleButton(
                   isRunning: timer.isRunning,
@@ -1023,7 +1095,7 @@ class _WideTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: timerBackground(timer),
-      shape: _tileShape(30, isSelected),
+      shape: tileShape(30, isSelected),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
@@ -1067,7 +1139,7 @@ class _WideTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   if (isSelected case final isSelected?)
-                    _SelectionMark(isSelected: isSelected, isBusy: isBusy)
+                    SelectionMark(isSelected: isSelected, isBusy: isBusy)
                   else
                     TimerToggleButton(
                       isRunning: timer.isRunning,
@@ -1085,97 +1157,48 @@ class _WideTile extends StatelessWidget {
   }
 }
 
-/// A selected tile gets an outline, as its colour always stays the same.
-ShapeBorder _tileShape(double radius, bool? isSelected) =>
-    RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: isSelected ?? false
-          ? const BorderSide(color: BlocksColors.ink, width: 3)
-          : BorderSide.none,
-    );
-
-/// Takes the place of a tile's start button while selecting.
-class _SelectionMark extends StatelessWidget {
-  const _SelectionMark({required this.isSelected, required this.isBusy});
-
-  final bool isSelected;
-  final bool isBusy;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: 56,
-      child: Center(
-        child: isBusy
-            ? const SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: BlocksColors.ink,
-                ),
-              )
-            : Semantics(
-                checked: isSelected,
-                child: Icon(
-                  isSelected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 34,
-                  color: BlocksColors.ink,
-                ),
-              ),
-      ),
-    );
-  }
-}
-
 /// The bulk actions, shown below the list while selecting.
 class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
     required this.wide,
-    required this.store,
-    required this.selectedIds,
+    required this.selectedCount,
+    required this.totalCount,
     required this.onSelect,
-    required this.onAction,
+    required this.onSelectAll,
+    required this.actions,
   });
 
   final bool wide;
-  final TimerStore store;
-  final Set<String> selectedIds;
+  final int selectedCount;
+  final int totalCount;
 
-  /// Changes the selection, or stops selecting when given null.
-  final ValueChanged<Set<String>?> onSelect;
-  final ValueChanged<TimerAction> onAction;
+  /// Stops selecting.
+  final VoidCallback onSelect;
+  final VoidCallback onSelectAll;
+
+  /// Buttons, in order, the last being the main one.
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
-    final selected = [
-      for (final timer in store.timers)
-        if (selectedIds.contains(timer.id)) timer,
-    ];
-    final isBusy = selected.any((timer) => store.isBusy(timer.id));
-    VoidCallback? run(TimerAction action) =>
-        isBusy || !action.appliesTo(selected) ? null : () => onAction(action);
-
     final controls = [
       IconButton(
-        onPressed: () => onSelect(null),
+        onPressed: onSelect,
         tooltip: 'Stop selecting',
         icon: const Icon(Icons.close_rounded, color: BlocksColors.ink),
       ),
       const SizedBox(width: 4),
       Expanded(
         child: Text(
-          '${selected.length} selected',
+          '$selectedCount selected',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: BlocksType.body(16, 22, weight: FontWeight.w800),
         ),
       ),
-      if (selected.length < store.timers.length)
+      if (selectedCount < totalCount)
         TextButton(
-          onPressed: () =>
-              onSelect({for (final timer in store.timers) timer.id}),
+          onPressed: onSelectAll,
           style: TextButton.styleFrom(
             minimumSize: const Size(0, 44),
             foregroundColor: BlocksColors.ink,
@@ -1184,24 +1207,11 @@ class _SelectionBar extends StatelessWidget {
           child: const Text('Select all'),
         ),
     ];
-    final reset = OutlinedPillButton(
-      label: TimerAction.reset.label,
-      icon: TimerAction.reset.icon,
-      onPressed: run(TimerAction.reset),
-    );
-    final delete = PillButton(
-      label: TimerAction.delete.label,
-      icon: TimerAction.delete.icon,
-      onPressed: run(TimerAction.delete),
-    );
     if (wide) {
       return Row(
         children: [
           ...controls,
-          const SizedBox(width: 12),
-          reset,
-          const SizedBox(width: 12),
-          delete,
+          for (final action in actions) ...[const SizedBox(width: 12), action],
         ],
       );
     }
@@ -1212,9 +1222,10 @@ class _SelectionBar extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            Expanded(child: reset),
-            const SizedBox(width: 10),
-            Expanded(child: delete),
+            for (final (i, action) in actions.indexed) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: action),
+            ],
           ],
         ),
       ],

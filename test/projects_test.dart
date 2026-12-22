@@ -1,3 +1,5 @@
+import 'package:work_timer/widgets/selection.dart';
+
 import 'home_tab_helper.dart';
 
 import 'package:flutter/services.dart';
@@ -299,6 +301,14 @@ void main() {
   Finder inDialog(String text) =>
       find.descendant(of: find.byType(Dialog), matching: find.text(text));
 
+  /// On narrow pages the tasks wait in a sheet at the bottom.
+  Future<void> showTasks(WidgetTester tester) async {
+    final tab = find.byTooltip('Show tasks');
+    if (tab.evaluate().isEmpty) return;
+    await tester.tap(tab);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+  }
+
   Future<void> openProject(WidgetTester tester) async {
     await tap(tester, find.text('Projects'));
     await tap(tester, find.text('Online shop'));
@@ -342,19 +352,22 @@ void main() {
           project(tasks: [done('old', DateTime(2026, 12, 2), 10000)]),
         ]);
         await openProject(tester);
-        expect(find.text(r'$100.00'), findsWidgets);
+        expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
         await tap(tester, find.text('Start working'));
         expect(find.text('Start working'), findsNothing);
 
         now = now.add(const Duration(minutes: 30));
         await tap(tester, find.text('Pause'));
-        expect(find.text('Paused'), findsOneWidget);
+        expect(find.text('Resume'), findsOneWidget);
+        // Paused, it keeps what it has earned.
+        expect(find.text(r'$30.00 earned @ $60/hour'), findsOneWidget);
         expect(store.projects.single.runningTaskId, isNotNull);
         now = now.add(const Duration(hours: 1));
         await tap(tester, find.text('Resume'));
         now = now.add(const Duration(minutes: 65));
         await tester.pump(const Duration(seconds: 1));
         expect(find.text('01:35:00'), findsOneWidget);
+        expect(find.text(r'$95.00 earned @ $60/hour'), findsOneWidget);
 
         await tap(tester, find.text('Complete'));
         expect(inDialog(r'$95.00'), findsOneWidget);
@@ -365,8 +378,8 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
         expect(find.text('Start working'), findsOneWidget);
         expect(store.projects.single.completedTasks, hasLength(2));
-        // The page's total, and the month's.
-        expect(find.text(r'$195.00'), findsWidgets);
+        expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
+        await showTasks(tester);
         await tester.scrollUntilVisible(
           find.text('Checkout page'),
           100,
@@ -412,9 +425,10 @@ void main() {
     expect(find.text('earned in December'), findsOneWidget);
     expect(find.text(r'$35.00'), findsOneWidget);
     await tap(tester, find.text('Online shop'));
+    await showTasks(tester);
     expect(find.text('December'), findsOneWidget);
     expect(find.text('November 2025'), findsOneWidget);
-    expect(find.text(r'$35.00'), findsNWidgets(2));
+    expect(find.text(r'$35.00'), findsOneWidget);
     expect(find.text(r'$40.00'), findsNWidgets(2));
   });
 
@@ -423,6 +437,7 @@ void main() {
       project(tasks: [done('a', DateTime(2026, 12, 10), 1000)]),
     ]);
     await openProject(tester);
+    await showTasks(tester);
     await tap(tester, find.byTooltip('Delete task'));
     expect(find.textContaining(r'$10.00 for 60 min'), findsOneWidget);
     await tap(tester, inDialog('Cancel'));
@@ -430,7 +445,6 @@ void main() {
     await tap(tester, find.byTooltip('Delete task'));
     await tap(tester, inDialog('Delete'));
     expect(store.projects.single.completedTasks, isEmpty);
-    expect(find.text(r'$0.00'), findsOneWidget);
   });
 
   testWidgets('a task can be discarded, earning nothing', (tester) async {
@@ -505,7 +519,7 @@ void main() {
     await tap(tester, find.text('Projects'));
     expect(find.textContaining('ends'), findsNothing);
     await tap(tester, find.text('Online shop'));
-    expect(find.text(r'$60/h · 2 hours per task'), findsOneWidget);
+    expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
     await tap(tester, find.text('Start working'));
     expect(find.text('Ends Today, 2:00 PM'), findsOneWidget);
 
@@ -577,4 +591,103 @@ void main() {
     await showHomeTab(tester, 'Timers');
     expect(find.text('Own'), findsOneWidget);
   });
+
+  testWidgets('on a phone the tasks wait in a sheet until swiped up', (
+    tester,
+  ) async {
+    await pump(tester, phone, [
+      project(tasks: [done('a', DateTime(2026, 12, 10), 1000)]),
+    ]);
+    await openProject(tester);
+    expect(find.text('00:00:00'), findsOneWidget);
+    expect(find.text('Start working'), findsOneWidget);
+    expect(find.text('1 completed'), findsOneWidget);
+    expect(find.byTooltip('Delete task'), findsNothing);
+
+    await tester.fling(find.text('1 completed'), const Offset(0, -300), 1500);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete task'), findsOneWidget);
+    await tap(tester, find.byTooltip('Close tasks'));
+    expect(find.byTooltip('Delete task'), findsNothing);
+  });
+
+  testWidgets('on a wide desktop the tasks sit beside the timer', (
+    tester,
+  ) async {
+    await pump(tester, const Size(1280, 800), [
+      project(tasks: [done('a', DateTime(2026, 12, 10), 1000)]),
+    ]);
+    await openProject(tester);
+    expect(find.byTooltip('Delete task'), findsOneWidget);
+    expect(find.byTooltip('Show tasks'), findsNothing);
+    expect(find.text('Start working'), findsOneWidget);
+  });
+
+  Project named(String id, String name) =>
+      Project(id: id, name: name, colorHex: '#8EC5FF', hourlyRateCents: 6000);
+
+  for (final (name, size) in [
+    ('phone', phone),
+    ('desktop', const Size(1280, 800)),
+  ]) {
+    group('selecting projects on $name', () {
+      testWidgets('several can be selected and deleted', (tester) async {
+        final store = await pump(tester, size, [
+          named('a', 'Alpha'),
+          named('b', 'Beta'),
+          named('c', 'Gamma'),
+        ]);
+        await tester.longPress(find.text('Alpha'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(find.byType(SelectionMark), findsNWidgets(3));
+        // Tapping now selects, rather than opening.
+        await tap(tester, find.text('Beta'));
+        expect(find.text('2 selected'), findsOneWidget);
+        await tap(tester, find.text('Delete'));
+        expect(find.text('Delete 2 projects?'), findsOneWidget);
+        await tap(tester, inDialog('Delete'));
+
+        expect(find.text('2 selected'), findsNothing);
+        expect(store.projects.map((project) => project.id), ['c']);
+        expect(find.text('Gamma'), findsOneWidget);
+        expect(find.text('Alpha'), findsNothing);
+      });
+
+      testWidgets('select all, unselecting the last stops, cancel keeps', (
+        tester,
+      ) async {
+        final store = await pump(tester, size, [
+          named('a', 'Alpha'),
+          named('b', 'Beta'),
+        ]);
+        await tester.longPress(find.text('Alpha'));
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Select all'));
+        expect(find.text('2 selected'), findsOneWidget);
+        expect(find.text('Select all'), findsNothing);
+        await tap(tester, find.text('Delete'));
+        await tap(tester, inDialog('Cancel'));
+        expect(store.projects, hasLength(2));
+        expect(find.text('2 selected'), findsOneWidget);
+
+        await tap(tester, find.text('Alpha'));
+        await tap(tester, find.text('Beta'));
+        expect(find.textContaining('selected'), findsNothing);
+        expect(find.text('Delete'), findsNothing);
+      });
+
+      testWidgets('a failed delete keeps the selection', (tester) async {
+        await pump(tester, size, [named('a', 'Alpha')]);
+        await tester.longPress(find.text('Alpha'));
+        await tester.pumpAndSettle();
+        repository.failRequests = true;
+        await tap(tester, find.text('Delete'));
+        expect(find.text('Delete Alpha?'), findsOneWidget);
+        await tap(tester, inDialog('Delete'));
+        expect(find.textContaining("Couldn't delete Alpha"), findsOneWidget);
+        expect(find.text('1 selected'), findsOneWidget);
+      });
+    });
+  }
 }

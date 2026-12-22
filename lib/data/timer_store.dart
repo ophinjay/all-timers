@@ -170,6 +170,27 @@ class TimerStore extends ChangeNotifier {
     () => _replaceProject(project.id, (_) => null),
   );
 
+  /// Deletes these projects, one after the other. If one fails, the rest are
+  /// left, and the list is reloaded so that it shows what's gone.
+  Future<void> deleteProjects(Set<String> projectIds) => _change(
+    projectIds,
+    () async {
+      try {
+        for (final id in projectIds) {
+          await _repository.deleteProject(id);
+        }
+      } catch (_) {
+        if (!_disposed) await load();
+        rethrow;
+      }
+    },
+    () {
+      for (final id in projectIds) {
+        _replaceProject(id, (_) => null);
+      }
+    },
+  );
+
   /// Starts a new task. Throws [TaskAlreadyRunning] if there's one already.
   Future<void> startTask(Project project) async {
     if (isBusy(project.id)) return;

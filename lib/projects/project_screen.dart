@@ -9,6 +9,7 @@ import '../timers/expiry_split.dart';
 import '../timers/timers_screen.dart';
 import '../widgets/blocks_widgets.dart';
 import '../widgets/dialogs.dart';
+import '../widgets/slide_up_sheet.dart';
 import 'complete_task_dialog.dart';
 import 'tasks_list.dart';
 
@@ -29,8 +30,21 @@ class ProjectScreen extends StatefulWidget {
   State<ProjectScreen> createState() => _ProjectScreenState();
 }
 
-class _ProjectScreenState extends State<ProjectScreen> {
+class _ProjectScreenState extends State<ProjectScreen>
+    with SingleTickerProviderStateMixin {
   TimerStore get _store => widget.store;
+
+  /// How far the tasks sheet is open, from 0 to 1.
+  late final _sheet = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+  );
+
+  @override
+  void dispose() {
+    _sheet.dispose();
+    super.dispose();
+  }
 
   /// Kept so that the page still has something to show while it closes.
   Project? _lastProject;
@@ -108,162 +122,197 @@ class _ProjectScreenState extends State<ProjectScreen> {
     );
   }
 
-  Widget _topBar(Project project, {required bool isBusy}) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-      child: Row(
-        children: [
-          const BackButton(color: BlocksColors.ink),
-          Expanded(
-            child: Text(
-              project.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: BlocksType.display(21, 26, weight: FontWeight.w700),
-            ),
-          ),
-          PopupMenuButton<_MenuAction>(
-            tooltip: 'More',
-            enabled: !isBusy,
-            icon: const Icon(Icons.more_vert_rounded),
-            iconColor: BlocksColors.ink,
-            position: PopupMenuPosition.under,
-            color: BlocksColors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22),
-              side: const BorderSide(color: BlocksColors.ink, width: 2),
-            ),
-            onSelected: (action) => switch (action) {
-              _MenuAction.discardTask => _discard(project),
-              _MenuAction.deleteProject => _delete(project),
-            },
-            itemBuilder: (_) => [
-              if (project.runningTaskId != null)
-                PopupMenuItem(
-                  value: _MenuAction.discardTask,
-                  child: Text(
-                    'Discard task',
-                    style: BlocksType.body(15, 20, weight: FontWeight.w700),
-                  ),
-                ),
-              PopupMenuItem(
-                value: _MenuAction.deleteProject,
-                child: Text(
-                  'Delete project',
-                  style: BlocksType.body(15, 20, weight: FontWeight.w700),
-                ),
+  Widget _moreButton(Project project, {required bool isBusy}) =>
+      PopupMenuButton<_MenuAction>(
+        tooltip: 'More',
+        enabled: !isBusy,
+        icon: const Icon(Icons.more_vert_rounded),
+        iconColor: BlocksColors.ink,
+        position: PopupMenuPosition.under,
+        color: BlocksColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: BlocksColors.ink, width: 2),
+        ),
+        onSelected: (action) => switch (action) {
+          _MenuAction.discardTask => _discard(project),
+          _MenuAction.deleteProject => _delete(project),
+        },
+        itemBuilder: (_) => [
+          if (project.runningTaskId != null)
+            PopupMenuItem(
+              value: _MenuAction.discardTask,
+              child: Text(
+                'Discard task',
+                style: BlocksType.body(15, 20, weight: FontWeight.w700),
               ),
-            ],
+            ),
+          PopupMenuItem(
+            value: _MenuAction.deleteProject,
+            child: Text(
+              'Delete project',
+              style: BlocksType.body(15, 20, weight: FontWeight.w700),
+            ),
           ),
         ],
-      ),
-    );
-  }
+      );
 
-  Widget _summary(Project project, DateTime now) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          money(project.earnedCentsIn(now)),
-          style: BlocksType.clock(60, 68, spacing: -2),
+  Widget _phoneTopBar(Project project, {required bool isBusy}) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+    child: Row(
+      children: [
+        const BackButton(color: BlocksColors.ink),
+        Expanded(
+          child: Text(
+            project.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: BlocksType.display(21, 26, weight: FontWeight.w700),
+          ),
         ),
-      ),
-      Text(
-        'earned in ${monthLabel(now, now)}',
-        style: BlocksType.body(16, 24, weight: FontWeight.w700),
-      ),
-      const SizedBox(height: 2),
-      Text(
-        [
-          rateLabel(project.hourlyRateCents),
-          if (project.taskMinutes case final minutes?)
-            '${durationLabel(minutes)} per task',
-        ].join(' · '),
-        style: BlocksType.body(15, 22, color: BlocksColors.inkMuted),
-      ),
-    ],
+        _moreButton(project, isBusy: isBusy),
+      ],
+    ),
   );
 
-  Widget _work(Project project, DateTime now, {required bool isBusy}) {
-    final timer = project.taskTimer;
-    if (timer == null) {
-      return SizedBox(
-        width: double.infinity,
-        child: PillButton(
-          label: 'Start working',
-          icon: Icons.play_arrow_rounded,
-          height: 64,
-          isLoading: isBusy,
-          onPressed: () => _start(project),
+  Widget _desktopTopBar(Project project, {required bool isBusy}) => Padding(
+    padding: const EdgeInsets.fromLTRB(32, 12, 16, 0),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back_rounded),
+          label: const Text('All projects'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: EdgeInsets.zero,
+            foregroundColor: BlocksColors.ink,
+            textStyle: BlocksType.body(15, 20, weight: FontWeight.w700),
+          ),
         ),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: BlocksColors.surface.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(26),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              clock(timer.totalAt(now)),
-              style: BlocksType.clock(48, 56, spacing: -1),
+        _moreButton(project, isBusy: isBusy),
+      ],
+    ),
+  );
+
+  /// `$12.00 earned @ $60/hour`.
+  String _rateLine(Project project, DateTime now) {
+    final rate = rateLabel(project.hourlyRateCents);
+    return '${money(project.taskEarnedCentsAt(now))} earned '
+        '@ ${rate.substring(0, rate.length - 1)}hour';
+  }
+
+  /// The task's timer, what it has earned at the hourly rate, then its buttons.
+  /// Like a timer's page, it leads with the clock.
+  List<Widget> _content(
+    Project project,
+    DateTime now, {
+    required bool isBusy,
+    required double clockSize,
+    required bool large,
+    required bool centred,
+  }) {
+    final timer = project.taskTimer;
+    final textAlign = centred ? TextAlign.center : TextAlign.start;
+    final Widget buttons = timer == null
+        ? SizedBox(
+            width: 240,
+            child: PillButton(
+              label: 'Start working',
+              icon: Icons.play_arrow_rounded,
+              height: 72,
+              isLoading: isBusy,
+              onPressed: () => _start(project),
             ),
-          ),
-          Text(
-            timer.isRunning
-                ? 'This session ${clock(timer.currentAt(now))}'
-                : 'Paused',
-            textAlign: TextAlign.center,
-            style: BlocksType.clock(
-              15,
-              22,
-              weight: FontWeight.w600,
-              color: BlocksColors.inkMuted,
-            ),
-          ),
-          if (timerEndLabel(timer, now) case final label?)
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: BlocksType.body(15, 22, weight: FontWeight.w700),
-            ),
-          if (timer.isExpiredAt(now)) ...[
-            const SizedBox(height: 12),
-            Center(
-              child: ExpirySplit(timer: timer, now: now),
-            ),
-          ],
-          const SizedBox(height: 14),
-          Row(
+          )
+        : Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: centred ? WrapAlignment.center : WrapAlignment.start,
             children: [
-              Expanded(
-                child: OutlinedPillButton(
+              SizedBox(
+                width: 170,
+                child: PillButton(
                   label: timer.isRunning ? 'Pause' : 'Resume',
+                  height: 72,
                   onPressed: isBusy
                       ? null
                       : () => toggleTimer(context, _store, timer),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: PillButton(
+              // Not the main button, so it's harder to press by mistake.
+              SizedBox(
+                width: 170,
+                child: OutlinedPillButton(
                   label: 'Complete',
+                  height: 72,
                   onPressed: isBusy ? null : () => _complete(project, timer),
                 ),
               ),
             ],
+          );
+    final lineSize = large ? 17.0 : 15.0;
+    final lineHeight = large ? 24.0 : 22.0;
+    return [
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          clock(timer?.totalAt(now) ?? Duration.zero),
+          style: BlocksType.clock(
+            clockSize,
+            clockSize + 8,
+            spacing: -clockSize / 25,
           ),
-        ],
+        ),
       ),
-    );
+      const SizedBox(height: 4),
+      Text(
+        _rateLine(project, now),
+        textAlign: textAlign,
+        style: BlocksType.clock(
+          lineSize,
+          lineHeight,
+          weight: FontWeight.w600,
+          color: BlocksColors.inkMuted,
+        ),
+      ),
+      if (timer != null)
+        if (timerEndLabel(timer, now) case final label?)
+          Text(
+            label,
+            textAlign: textAlign,
+            style: BlocksType.body(
+              lineSize,
+              lineHeight,
+              weight: FontWeight.w700,
+            ),
+          ),
+      if (timer != null && timer.isExpiredAt(now)) ...[
+        const SizedBox(height: 16),
+        ExpirySplit(timer: timer, now: now),
+      ],
+      SizedBox(height: large ? 32 : 28),
+      buttons,
+    ];
   }
+
+  /// Fills the space above the tasks tab, shrinking in a short window so that
+  /// the buttons always stay in view.
+  Widget _centred(List<Widget> children) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    child: LayoutBuilder(
+      builder: (context, constraints) => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: constraints.maxWidth,
+            child: Column(mainAxisSize: MainAxisSize.min, children: children),
+          ),
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -285,28 +334,29 @@ class _ProjectScreenState extends State<ProjectScreen> {
         final isBusy =
             _store.isBusy(project.id) ||
             (timer != null && _store.isBusy(timer.id));
-        final summary = _summary(project, now);
-        final work = _work(project, now, isBusy: isBusy);
-        TasksList tasks(double padding) => TasksList(
+        TasksList tasks(double padding, {bool showTitle = true}) => TasksList(
           project: project,
           now: now,
           padding: padding,
+          showTitle: showTitle,
           isBusy: (task) => _store.isBusy(task.id),
           onDelete: (task) => _deleteTask(project, task),
         );
 
         return Scaffold(
           backgroundColor: BlocksColors.forHex(project.colorHex).bright,
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                _topBar(project, isBusy: isBusy),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (constraints.maxWidth >= sideBySideWidth) {
-                        return Row(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              if (width >= sideBySideWidth) {
+                return SafeArea(
+                  bottom: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _desktopTopBar(project, isBusy: isBusy),
+                      Expanded(
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(
@@ -318,22 +368,23 @@ class _ProjectScreenState extends State<ProjectScreen> {
                                   32,
                                   40,
                                 ),
-                                child: Align(
-                                  alignment: Alignment.topLeft,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 480,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      project.name,
+                                      style: BlocksType.display(44, 50),
                                     ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        summary,
-                                        const SizedBox(height: 36),
-                                        work,
-                                      ],
+                                    const SizedBox(height: 56),
+                                    ..._content(
+                                      project,
+                                      now,
+                                      isBusy: isBusy,
+                                      clockSize: 128,
+                                      large: true,
+                                      centred: false,
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -350,55 +401,127 @@ class _ProjectScreenState extends State<ProjectScreen> {
                               ),
                             ),
                           ],
-                        );
-                      }
-                      final padding = constraints.maxWidth >= wideLayoutWidth
-                          ? 32.0
-                          : 20.0;
-                      return CustomScrollView(
-                        slivers: [
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              8,
-                              padding,
-                              20,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  summary,
-                                  const SizedBox(height: 16),
-                                  work,
-                                ],
-                              ),
-                            ),
-                          ),
-                          DecoratedSliver(
-                            decoration: const BoxDecoration(
-                              color: BlocksColors.surface,
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(28),
-                              ),
-                            ),
-                            sliver: tasks(padding),
-                          ),
-                          // Carries on to the bottom under a short list.
-                          const SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: ColoredBox(color: BlocksColors.surface),
-                          ),
-                        ],
-                      );
-                    },
+                        ),
+                      ),
+                    ],
                   ),
+                );
+              }
+              final desktop = width >= wideLayoutWidth;
+              final padding = desktop ? 28.0 : 20.0;
+              return SlideUpSheet(
+                animation: _sheet,
+                closeLabel: 'Close tasks',
+                panelBuilder: (context, sheet) => _TasksPanel(
+                  project: project,
+                  sheet: sheet,
+                  padding: padding,
+                  list: tasks(padding, showTitle: false),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      desktop
+                          ? _desktopTopBar(project, isBusy: isBusy)
+                          : _phoneTopBar(project, isBusy: isBusy),
+                      Expanded(
+                        child: _centred([
+                          if (desktop) ...[
+                            Text(
+                              project.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BlocksType.display(40, 46),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          ..._content(
+                            project,
+                            now,
+                            isBusy: isBusy,
+                            clockSize: desktop ? 128 : 84,
+                            large: desktop,
+                            centred: true,
+                          ),
+                        ]),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The tasks, in the sheet at the bottom of the page.
+class _TasksPanel extends StatelessWidget {
+  const _TasksPanel({
+    required this.project,
+    required this.sheet,
+    required this.padding,
+    required this.list,
+  });
+
+  final Project project;
+  final SheetControls sheet;
+  final double padding;
+  final TasksList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = project.completedTasks.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: padding, right: padding - 12),
+          child: SheetHeader(
+            sheet: sheet,
+            showLabel: 'Show tasks',
+            closeLabel: 'Close tasks',
+            heading: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tasks',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BlocksType.display(20, 26, weight: FontWeight.w700),
+                ),
+                Text(
+                  '$count completed',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BlocksType.body(13, 18, color: BlocksColors.textMuted),
                 ),
               ],
             ),
           ),
-        );
-      },
+        ),
+        if (sheet.isShown)
+          Expanded(
+            child: ScrollConfiguration(
+              // The sheet itself moves instead.
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(overscroll: false),
+              child: CustomScrollView(
+                // Pulling down past the top has to be noticed even when the
+                // rows all fit.
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                ),
+                slivers: [list],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
