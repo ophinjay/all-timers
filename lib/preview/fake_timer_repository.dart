@@ -235,6 +235,19 @@ class FakeTimerRepository implements TimerRepository {
   }
 
   @override
+  Future<void> deleteSession(String sessionId) async {
+    _check();
+    for (final timer in List.of(_timers)) {
+      if (timer.sessions.any((session) => session.id == sessionId)) {
+        _replace(timer.id, [
+          for (final session in timer.sessions)
+            if (session.id != sessionId) session,
+        ]);
+      }
+    }
+  }
+
+  @override
   Future<void> deleteTimers(Set<String> timerIds) async {
     _check();
     _timers.removeWhere((timer) => timerIds.contains(timer.id));

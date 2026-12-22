@@ -90,6 +90,15 @@ void main() {
       }
     });
 
+    test('task times show hours from an hour up', () {
+      expect(taskMinutesLabel(0), '0 min');
+      expect(taskMinutesLabel(59), '59 min');
+      expect(taskMinutesLabel(60), '1h');
+      expect(taskMinutesLabel(95), '1h 35m');
+      expect(taskMinutesLabel(125), '2h 5m');
+      expect(taskMinutesLabel(1500), '25h');
+    });
+
     test('rounds the same way as the server', () {
       // The same cases were checked against complete_task.
       for (final (seconds, minutes, cents) in const [
@@ -352,7 +361,13 @@ void main() {
           project(tasks: [done('old', DateTime(2026, 12, 2), 10000)]),
         ]);
         await openProject(tester);
-        expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
+        // No task: the month's time and earnings, and the rate by the title.
+        expect(find.text('01:00:00'), findsOneWidget);
+        expect(
+          find.text(r'worked in December · $100.00 earned'),
+          findsOneWidget,
+        );
+        expect(find.text(r'$60/hour'), findsOneWidget);
         await tap(tester, find.text('Start working'));
         expect(find.text('Start working'), findsNothing);
 
@@ -378,14 +393,18 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
         expect(find.text('Start working'), findsOneWidget);
         expect(store.projects.single.completedTasks, hasLength(2));
-        expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
+        expect(find.text('02:35:00'), findsOneWidget);
+        expect(
+          find.text(r'worked in December · $195.00 earned'),
+          findsOneWidget,
+        );
         await showTasks(tester);
         await tester.scrollUntilVisible(
           find.text('Checkout page'),
           100,
           scrollable: find.byType(Scrollable).last,
         );
-        expect(find.text(r'Today · 95 min at $60/h'), findsOneWidget);
+        expect(find.text(r'Today · 1h 35m at $60/h'), findsOneWidget);
       });
     });
   }
@@ -519,7 +538,8 @@ void main() {
     await tap(tester, find.text('Projects'));
     expect(find.textContaining('ends'), findsNothing);
     await tap(tester, find.text('Online shop'));
-    expect(find.text(r'$0.00 earned @ $60/hour'), findsOneWidget);
+    expect(find.text(r'worked in December · $0.00 earned'), findsOneWidget);
+    expect(find.text(r'$60/hour'), findsOneWidget);
     await tap(tester, find.text('Start working'));
     expect(find.text('Ends Today, 2:00 PM'), findsOneWidget);
 
@@ -599,7 +619,8 @@ void main() {
       project(tasks: [done('a', DateTime(2026, 12, 10), 1000)]),
     ]);
     await openProject(tester);
-    expect(find.text('00:00:00'), findsOneWidget);
+    // The month's time, as there's no task.
+    expect(find.text('01:00:00'), findsOneWidget);
     expect(find.text('Start working'), findsOneWidget);
     expect(find.text('1 completed'), findsOneWidget);
     expect(find.byTooltip('Delete task'), findsNothing);

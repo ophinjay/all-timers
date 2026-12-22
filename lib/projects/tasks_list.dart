@@ -149,7 +149,8 @@ class _CompletedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final day = dayLabel(task.completedAt, now);
-    final work = '${task.minutes} min at ${rateLabel(task.hourlyRateCents)}';
+    final work =
+        '${taskMinutesLabel(task.minutes)} at ${rateLabel(task.hourlyRateCents)}';
     final hasNote = task.note.isNotEmpty;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),

@@ -20,10 +20,30 @@ abstract final class BlocksColors {
   /// Each timer's colour, which identifies it whether running or paused, and
   /// a pale tint for decoration.
   static const timerColors = <TimerColor>[
-    TimerColor('#FF8A66', Color(0xFFFF8A66), Color(0xFFFFE3D9)),
-    TimerColor('#8EC5FF', Color(0xFF8EC5FF), Color(0xFFDDEEFF)),
-    TimerColor('#FFD84D', Color(0xFFFFD84D), Color(0xFFFFF3C4)),
-    TimerColor('#7FE0AE', Color(0xFF7FE0AE), Color(0xFFD8F6E6)),
+    TimerColor(
+      '#FF8A66',
+      Color(0xFFFF8A66),
+      Color(0xFFFFE3D9),
+      Color(0xFF3B2BD9),
+    ),
+    TimerColor(
+      '#8EC5FF',
+      Color(0xFF8EC5FF),
+      Color(0xFFDDEEFF),
+      Color(0xFFD81B60),
+    ),
+    TimerColor(
+      '#FFD84D',
+      Color(0xFFFFD84D),
+      Color(0xFFFFF3C4),
+      Color(0xFF6A2BE0),
+    ),
+    TimerColor(
+      '#7FE0AE',
+      Color(0xFF7FE0AE),
+      Color(0xFFD8F6E6),
+      Color(0xFFC2185B),
+    ),
   ];
 
   /// The palette entry for a stored colour, or the first if it's unknown.
@@ -34,11 +54,15 @@ abstract final class BlocksColors {
 }
 
 class TimerColor {
-  const TimerColor(this.hex, this.bright, this.pale);
+  const TimerColor(this.hex, this.bright, this.pale, this.accent);
 
   final String hex;
   final Color bright;
   final Color pale;
+
+  /// A strong colour that stands out against [bright], for badges with white
+  /// text.
+  final Color accent;
 }
 
 abstract final class BlocksType {

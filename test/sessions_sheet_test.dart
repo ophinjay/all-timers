@@ -1,6 +1,7 @@
 import 'home_tab_helper.dart';
 
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:work_timer/data/models.dart';
 import 'package:work_timer/data/timer_store.dart';
@@ -98,6 +99,34 @@ void main() {
           tester.getTopLeft(find.text('Sessions')).dy,
           greaterThan(size.height - 80),
         );
+      });
+
+      testWidgets('a session can be deleted, after confirming', (tester) async {
+        final store = await openTimer(tester, size);
+        await open(tester);
+        // The newest, so the first row.
+        await tester.tap(find.byTooltip('Delete session').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Delete this session?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(store.timerById('t')!.sessions, hasLength(3));
+
+        await tester.tap(find.byTooltip('Delete session').first);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(Dialog),
+            matching: find.text('Delete'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(store.timerById('t')!.sessions.map((session) => session.id), [
+          's1',
+          's2',
+        ]);
+        expect(find.text('2 sessions'), findsOneWidget);
+        expect(find.byTooltip('Delete session'), findsNWidgets(2));
       });
 
       testWidgets('tapping opens it, and the close button closes', (
@@ -212,6 +241,20 @@ void main() {
       tester.getBottomLeft(find.text('3 sessions')).dy,
       lessThanOrEqualTo(phone.height),
     );
+  });
+
+  testWidgets('a session can be deleted beside the timer too', (tester) async {
+    final store = await openTimer(tester, const Size(1120, 700));
+    await tester.tap(find.byTooltip('Delete session').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('Delete')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.timerById('t')!.sessions.map((session) => session.id), [
+      's1',
+      's2',
+    ]);
   });
 
   testWidgets('sessions stay beside the timer in a wide window', (

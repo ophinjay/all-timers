@@ -163,11 +163,14 @@ class _ProjectScreenState extends State<ProjectScreen>
       children: [
         const BackButton(color: BlocksColors.ink),
         Expanded(
-          child: Text(
-            project.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: BlocksType.display(21, 26, weight: FontWeight.w700),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: _titleRow(
+              project,
+              BlocksType.display(21, 26, weight: FontWeight.w700),
+              badgeSize: 13,
+              badgeHeight: 18,
+            ),
           ),
         ),
         _moreButton(project, isBusy: isBusy),
@@ -196,11 +199,70 @@ class _ProjectScreenState extends State<ProjectScreen>
     ),
   );
 
+  /// `$60/hour`.
+  String _perHour(Project project) {
+    final rate = rateLabel(project.hourlyRateCents);
+    return '${rate.substring(0, rate.length - 1)}hour';
+  }
+
+  /// The rate as a badge beside the title, in a colour that stands out against
+  /// the project's.
+  Widget _rateBadge(Project project, double size, double height) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    decoration: BoxDecoration(
+      color: BlocksColors.forHex(project.colorHex).accent,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      _perHour(project),
+      style: BlocksType.body(
+        size,
+        height,
+        weight: FontWeight.w800,
+        color: BlocksColors.surface,
+      ),
+    ),
+  );
+
+  /// The title with the rate badge beside it, centred on the line.
+  Widget _titleRow(
+    Project project,
+    TextStyle style, {
+    required double badgeSize,
+    required double badgeHeight,
+    MainAxisAlignment align = MainAxisAlignment.start,
+  }) => Row(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: align,
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Flexible(
+        child: Text(
+          project.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
+      ),
+      const SizedBox(width: 12),
+      // Mixed-case text looks centred a little below its line's middle, so the
+      // badge sits lower to share the centre of the letters.
+      Transform.translate(
+        offset: Offset(0, (style.fontSize ?? 20) * 0.07),
+        child: _rateBadge(project, badgeSize, badgeHeight),
+      ),
+    ],
+  );
+
+  /// With no task, the timer shows the month's time, and this its earnings.
+  String _monthLine(Project project, DateTime now) =>
+      'worked in ${monthLabel(now, now)} · '
+      '${money(project.earnedCentsIn(now))} earned';
+
   /// `$12.00 earned @ $60/hour`.
   String _rateLine(Project project, DateTime now) {
-    final rate = rateLabel(project.hourlyRateCents);
     return '${money(project.taskEarnedCentsAt(now))} earned '
-        '@ ${rate.substring(0, rate.length - 1)}hour';
+        '@ ${_perHour(project)}';
   }
 
   /// The task's timer, what it has earned at the hourly rate, then its buttons.
@@ -258,7 +320,9 @@ class _ProjectScreenState extends State<ProjectScreen>
       FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
-          clock(timer?.totalAt(now) ?? Duration.zero),
+          clock(
+            timer?.totalAt(now) ?? Duration(minutes: project.minutesIn(now)),
+          ),
           style: BlocksType.clock(
             clockSize,
             clockSize + 8,
@@ -268,7 +332,7 @@ class _ProjectScreenState extends State<ProjectScreen>
       ),
       const SizedBox(height: 4),
       Text(
-        _rateLine(project, now),
+        timer == null ? _monthLine(project, now) : _rateLine(project, now),
         textAlign: textAlign,
         style: BlocksType.clock(
           lineSize,
@@ -371,9 +435,11 @@ class _ProjectScreenState extends State<ProjectScreen>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      project.name,
-                                      style: BlocksType.display(44, 50),
+                                    _titleRow(
+                                      project,
+                                      BlocksType.display(44, 50),
+                                      badgeSize: 16,
+                                      badgeHeight: 22,
                                     ),
                                     const SizedBox(height: 56),
                                     ..._content(
@@ -429,11 +495,12 @@ class _ProjectScreenState extends State<ProjectScreen>
                       Expanded(
                         child: _centred([
                           if (desktop) ...[
-                            Text(
-                              project.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: BlocksType.display(40, 46),
+                            _titleRow(
+                              project,
+                              BlocksType.display(40, 46),
+                              badgeSize: 16,
+                              badgeHeight: 22,
+                              align: MainAxisAlignment.center,
                             ),
                             const SizedBox(height: 8),
                           ],

@@ -231,6 +231,15 @@ class Project {
     completedTasks: completedTasks,
   );
 
+  /// The minutes worked on tasks completed in the same month as [month].
+  int minutesIn(DateTime month) => completedTasks
+      .where(
+        (task) =>
+            task.completedAt.year == month.year &&
+            task.completedAt.month == month.month,
+      )
+      .fold(0, (total, task) => total + task.minutes);
+
   /// The total for tasks completed in the same month as [month].
   int earnedCentsIn(DateTime month) => completedTasks
       .where(

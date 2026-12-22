@@ -45,6 +45,25 @@ class _TimerDetailScreenState extends State<TimerDetailScreen>
     super.dispose();
   }
 
+  Future<void> _deleteSession(WorkTimer timer, TimerSession session) async {
+    final now = widget.store.now;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete this session?',
+      message:
+          '${timeOfDay(session.startedAt)} – ${sessionEndLabel(session, now)} '
+          '(${lengthLabel(session.lengthAt(now))}) will be taken off '
+          "${timer.name}. You can't undo this.",
+      action: 'Delete',
+    );
+    if (!confirmed || !mounted) return;
+    await tryOrTell(
+      context,
+      () => widget.store.deleteSession(timer, session),
+      failure: "Couldn't delete the session.",
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -93,6 +112,9 @@ class _TimerDetailScreenState extends State<TimerDetailScreen>
                       isBusy: store.isBusy(timer.id),
                       onToggle: toggle,
                       moreButton: moreButton,
+                      onDeleteSession: (session) =>
+                          _deleteSession(timer, session),
+                      isSessionBusy: (session) => store.isBusy(session.id),
                       layout: sideBySide
                           ? _PageLayout.sideBySide
                           : useTable
@@ -108,6 +130,8 @@ class _TimerDetailScreenState extends State<TimerDetailScreen>
                       timer: timer,
                       now: now,
                       useTable: useTable,
+                      onDelete: (session) => _deleteSession(timer, session),
+                      isBusy: (session) => store.isBusy(session.id),
                       sheet: sheet,
                     ),
                     child: page,
@@ -132,6 +156,8 @@ class _TimerPage extends StatelessWidget {
     required this.isBusy,
     required this.onToggle,
     required this.moreButton,
+    required this.onDeleteSession,
+    required this.isSessionBusy,
     required this.layout,
   });
 
@@ -140,6 +166,8 @@ class _TimerPage extends StatelessWidget {
   final bool isBusy;
   final VoidCallback onToggle;
   final Widget moreButton;
+  final ValueChanged<TimerSession> onDeleteSession;
+  final bool Function(TimerSession) isSessionBusy;
   final _PageLayout layout;
 
   Widget _clock(double size, double height, double spacing) => FittedBox(
@@ -275,7 +303,13 @@ class _TimerPage extends StatelessWidget {
             borderRadius: BorderRadius.circular(32),
           ),
           clipBehavior: Clip.antiAlias,
-          child: _SessionsPanel(timer: timer, now: now, useTable: true),
+          child: _SessionsPanel(
+            timer: timer,
+            now: now,
+            useTable: true,
+            onDelete: onDeleteSession,
+            isBusy: isSessionBusy,
+          ),
         ),
       ),
     ],
@@ -334,12 +368,16 @@ class _SessionsPanel extends StatefulWidget {
     required this.timer,
     required this.now,
     required this.useTable,
+    required this.onDelete,
+    required this.isBusy,
     this.sheet,
   });
 
   final WorkTimer timer;
   final DateTime now;
   final bool useTable;
+  final ValueChanged<TimerSession> onDelete;
+  final bool Function(TimerSession) isBusy;
 
   /// Null when the panel is always in view.
   final SheetControls? sheet;
@@ -474,6 +512,8 @@ class _SessionsPanelState extends State<_SessionsPanel> {
                     highlightedIds: highlighted,
                     highlight: color.pale,
                     onTap: _toggleSelected,
+                    onDelete: widget.onDelete,
+                    isBusy: widget.isBusy,
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,6 +527,9 @@ class _SessionsPanelState extends State<_SessionsPanel> {
                               ? color.pale
                               : null,
                           onTap: () => _toggleSelected(session),
+                          onDelete: widget.isBusy(session)
+                              ? null
+                              : () => widget.onDelete(session),
                         ),
                     ],
                   ),
@@ -550,12 +593,16 @@ class _SessionRow extends StatelessWidget {
     required this.session,
     required this.now,
     required this.onTap,
+    required this.onDelete,
     this.color,
   });
 
   final TimerSession session;
   final DateTime now;
   final VoidCallback onTap;
+
+  /// Null while it's being deleted.
+  final VoidCallback? onDelete;
   final Color? color;
 
   @override
@@ -597,10 +644,28 @@ class _SessionRow extends StatelessWidget {
                 lengthLabel(session.lengthAt(now)),
                 style: BlocksType.clock(15, 20),
               ),
+              _DeleteSessionButton(onPressed: onDelete),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DeleteSessionButton extends StatelessWidget {
+  const _DeleteSessionButton({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: 'Delete session',
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.delete_outline_rounded, size: 22),
+      color: BlocksColors.inkMuted,
     );
   }
 }
@@ -613,6 +678,8 @@ class _SessionsTable extends StatelessWidget {
     required this.highlightedIds,
     required this.highlight,
     required this.onTap,
+    required this.onDelete,
+    required this.isBusy,
   });
 
   final List<TimerSession> sessions;
@@ -621,6 +688,8 @@ class _SessionsTable extends StatelessWidget {
   final Set<String?> highlightedIds;
   final Color highlight;
   final ValueChanged<TimerSession> onTap;
+  final ValueChanged<TimerSession> onDelete;
+  final bool Function(TimerSession) isBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -664,10 +733,13 @@ class _SessionsTable extends StatelessWidget {
       columnWidths: const {
         // Every column keeps enough room for its usual content, and shares out
         // any extra. A long end date wraps within its own cell.
-        0: MaxColumnWidth(FixedColumnWidth(120), FlexColumnWidth(3)),
+        // The day wraps if it must, so the delete button fits even when the
+        // sessions sit beside the timer in the narrowest window that allows.
+        0: MaxColumnWidth(FixedColumnWidth(72), FlexColumnWidth(3)),
         1: MaxColumnWidth(FixedColumnWidth(88), FlexColumnWidth(2)),
         2: MaxColumnWidth(FixedColumnWidth(88), FlexColumnWidth(2)),
         3: MaxColumnWidth(FixedColumnWidth(76), FlexColumnWidth(2)),
+        4: FixedColumnWidth(40),
       },
       children: [
         TableRow(
@@ -676,6 +748,7 @@ class _SessionsTable extends StatelessWidget {
             header('Start'),
             header('End'),
             header('Length', align: TextAlign.end),
+            const SizedBox.shrink(),
           ],
         ),
         for (final session in sessions)
@@ -697,6 +770,12 @@ class _SessionsTable extends StatelessWidget {
                 lengthLabel(session.lengthAt(now)),
                 BlocksType.clock(15, 20),
                 align: TextAlign.end,
+              ),
+              TableCell(
+                verticalAlignment: TableCellVerticalAlignment.middle,
+                child: _DeleteSessionButton(
+                  onPressed: isBusy(session) ? null : () => onDelete(session),
+                ),
               ),
             ],
           ),

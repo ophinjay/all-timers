@@ -85,6 +85,13 @@ String lengthLabel(Duration duration) {
   return '${duration.inSeconds}s';
 }
 
+/// `45 min`, then `1h 35m` or `2h` from an hour up.
+String taskMinutesLabel(int minutes) {
+  if (minutes < 60) return '$minutes min';
+  final rest = minutes % 60;
+  return rest == 0 ? '${minutes ~/ 60}h' : '${minutes ~/ 60}h ${rest}m';
+}
+
 /// `2 days 3 hours`, `1 hour 30 minutes`.
 String durationLabel(int minutes) {
   String? part(int count, String unit) =>

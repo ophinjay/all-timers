@@ -148,6 +148,33 @@ class TimerStore extends ChangeNotifier {
     () => _replaceTimers((timer) => timerIds.contains(timer.id) ? null : timer),
   );
 
+  /// Deletes one finished session. Throws if the server can't be reached.
+  Future<void> deleteSession(WorkTimer timer, TimerSession session) {
+    List<TimerSession> without(WorkTimer timer) => [
+      for (final other in timer.sessions)
+        if (other.id != session.id) other,
+    ];
+    return _change(
+      {session.id},
+      () => _repository.deleteSession(session.id),
+      () {
+        _replaceTimers(
+          (other) =>
+              other.id == timer.id ? other.withSessions(without(other)) : other,
+        );
+        final projectId = timer.projectId;
+        if (projectId != null) {
+          _replaceProject(
+            projectId,
+            (project) => project.withTimer(
+              project.timer?.withSessions(without(project.timer!)),
+            ),
+          );
+        }
+      },
+    );
+  }
+
   Future<void> createProject({
     required String name,
     required int hourlyRateCents,

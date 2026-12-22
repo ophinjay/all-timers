@@ -28,6 +28,9 @@ abstract class TimerRepository {
   /// Deletes these timers and all of their sessions.
   Future<void> deleteTimers(Set<String> timerIds);
 
+  /// Deletes one session, taking its time off the timer.
+  Future<void> deleteSession(String sessionId);
+
   /// Creates a project, and its timer.
   Future<void> createProject({
     required String name,
@@ -164,6 +167,11 @@ class SupabaseTimerRepository implements TimerRepository {
         .from('sessions')
         .delete()
         .inFilter('timer_id', timerIds.toList());
+  }
+
+  @override
+  Future<void> deleteSession(String sessionId) async {
+    await _client.from('sessions').delete().eq('id', sessionId);
   }
 
   @override
