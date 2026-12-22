@@ -179,6 +179,7 @@ class TimerStore extends ChangeNotifier {
     required String name,
     required int hourlyRateCents,
     int? taskMinutes,
+    EarlierWork? earlierWork,
   }) async {
     final colors = BlocksColors.timerColors;
     await _repository.createProject(
@@ -186,6 +187,7 @@ class TimerStore extends ChangeNotifier {
       colorHex: colors[projects.length % colors.length].hex,
       hourlyRateCents: hourlyRateCents,
       taskMinutes: taskMinutes,
+      earlierWork: earlierWork,
     );
     await load();
   }
@@ -319,12 +321,14 @@ class TimerStore extends ChangeNotifier {
     String name, {
     DateTime? endsAt,
     bool start = false,
+    Duration? workedBefore,
   }) async {
     final colors = BlocksColors.timerColors;
     final id = await _repository.createTimer(
       name: name.trim(),
       colorHex: colors[timers.length % colors.length].hex,
       endsAt: endsAt,
+      workedBefore: workedBefore,
     );
     var asWanted = true;
     if (start) {

@@ -150,7 +150,7 @@ void main() {
     final create = find.widgetWithText(FilledButton, 'Create timer');
     expect(tester.widget<FilledButton>(create).onPressed, isNull);
 
-    await tester.enterText(find.byType(TextField), 'Reading');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Reading');
     await tester.pump();
     await tester.tap(create);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));

@@ -13,11 +13,13 @@ class TaskAlreadyRunning implements Exception {
 abstract class TimerRepository {
   Future<TimerData> fetch();
 
-  /// Returns the new timer's id.
+  /// Returns the new timer's id. [workedBefore] is added as a session that
+  /// ends when the timer is created. If that can't be, no timer is left.
   Future<String> createTimer({
     required String name,
     required String colorHex,
     DateTime? endsAt,
+    Duration? workedBefore,
   });
   Future<void> startTimer(String timerId);
   Future<void> pauseTimer(String timerId);
@@ -31,12 +33,14 @@ abstract class TimerRepository {
   /// Deletes one session, taking its time off the timer.
   Future<void> deleteSession(String sessionId);
 
-  /// Creates a project, and its timer.
+  /// Creates a project, and its timer, with [earlierWork] as a completed task.
+  /// If that can't be saved, no project is left.
   Future<void> createProject({
     required String name,
     required String colorHex,
     required int hourlyRateCents,
     int? taskMinutes,
+    EarlierWork? earlierWork,
   });
 
   /// Deletes a project with its timer and tasks.
@@ -138,6 +142,7 @@ class SupabaseTimerRepository implements TimerRepository {
     required String name,
     required String colorHex,
     DateTime? endsAt,
+    Duration? workedBefore,
   }) async {
     final row = await _client
         .from('timers')
@@ -146,9 +151,24 @@ class SupabaseTimerRepository implements TimerRepository {
           'color': colorHex,
           'ends_at': ?endsAt?.toUtc().toIso8601String(),
         })
-        .select('id')
+        .select('id, created_at')
         .single();
-    return row['id'] as String;
+    final id = row['id'] as String;
+    if (workedBefore != null) {
+      // Ends when the timer was created, so it can't overlap what comes next.
+      final created = DateTime.parse(row['created_at'] as String).toUtc();
+      try {
+        await _client.from('sessions').insert({
+          'timer_id': id,
+          'started_at': created.subtract(workedBefore).toIso8601String(),
+          'ended_at': created.toIso8601String(),
+        });
+      } catch (_) {
+        await _client.from('timers').delete().eq('id', id);
+        rethrow;
+      }
+    }
+    return id;
   }
 
   @override
@@ -186,13 +206,34 @@ class SupabaseTimerRepository implements TimerRepository {
     required String colorHex,
     required int hourlyRateCents,
     int? taskMinutes,
+    EarlierWork? earlierWork,
   }) async {
-    await _client.from('projects').insert({
-      'name': name,
-      'color': colorHex,
-      'hourly_rate_cents': hourlyRateCents,
-      'task_minutes': ?taskMinutes,
-    });
+    final row = await _client
+        .from('projects')
+        .insert({
+          'name': name,
+          'color': colorHex,
+          'hourly_rate_cents': hourlyRateCents,
+          'task_minutes': ?taskMinutes,
+        })
+        .select('id, created_at')
+        .single();
+    if (earlierWork != null) {
+      try {
+        await _client.from('tasks').insert({
+          'project_id': row['id'],
+          'status': 'completed',
+          'note': 'Earlier work',
+          'minutes': earlierWork.minutes,
+          'hourly_rate_cents': earlierWork.hourlyRateCents,
+          'amount_cents': earlierWork.amountCents,
+          'completed_at': row['created_at'],
+        });
+      } catch (_) {
+        await _client.from('projects').delete().eq('id', row['id'] as String);
+        rethrow;
+      }
+    }
   }
 
   @override

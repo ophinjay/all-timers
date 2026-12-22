@@ -173,9 +173,19 @@ void main() {
         await tap(tester, find.text('Duration'));
         expect(canCreate(tester), isFalse);
 
-        await tester.enterText(find.widgetWithText(TextField, 'Days'), '1');
-        await tester.enterText(find.widgetWithText(TextField, 'Hours'), '2');
-        await tester.enterText(find.widgetWithText(TextField, 'Minutes'), '30');
+        // The end time's fields come after the ones for time already worked.
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Days').last,
+          '1',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Hours').last,
+          '2',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Minutes').last,
+          '30',
+        );
         await tester.pumpAndSettle();
         expect(find.text('Ends Sat, 12th Dec, 2:30 PM'), findsOneWidget);
 
@@ -263,5 +273,32 @@ void main() {
     // The total, and the time after expiry.
     expect(find.text('00:10:00'), findsNWidgets(2));
     expect(find.text('00:00:00'), findsOneWidget);
+  });
+
+  testWidgets('time already worked is added as a session before now', (
+    tester,
+  ) async {
+    final store = await pump(tester, const Size(390, 844), []);
+    await tap(tester, find.text('Create your first timer'));
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Essay');
+    await tester.enterText(find.widgetWithText(TextField, 'Hours').first, '1');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Minutes').first,
+      '30',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Adds a session of 1 hour 30 minutes before now.'),
+      findsOneWidget,
+    );
+    await tap(tester, find.widgetWithText(PillButton, 'Create timer'));
+
+    final timer = store.timers.single;
+    // Started by "Start now", after the earlier session.
+    expect(timer.sessions, hasLength(2));
+    final earlier = timer.loggedSessions.single;
+    expect(earlier.endedAt, now);
+    expect(earlier.lengthAt(now), const Duration(hours: 1, minutes: 30));
+    expect(timer.runningSession, isNotNull);
   });
 }

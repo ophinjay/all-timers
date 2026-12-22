@@ -176,9 +176,11 @@ class FakeTimerRepository implements TimerRepository {
     required String name,
     required String colorHex,
     DateTime? endsAt,
+    Duration? workedBefore,
   }) async {
     _check();
     final id = 'new-${_nextId++}';
+    final created = _clock();
     _timers.insert(
       0,
       WorkTimer(
@@ -186,8 +188,16 @@ class FakeTimerRepository implements TimerRepository {
         name: name,
         colorHex: colorHex,
         endsAt: endsAt,
-        createdAt: _clock(),
-        sessions: const [],
+        createdAt: created,
+        sessions: [
+          if (workedBefore != null)
+            TimerSession(
+              id: 'session-${_nextId++}',
+              timerId: id,
+              startedAt: created.subtract(workedBefore),
+              endedAt: created,
+            ),
+        ],
       ),
     );
     return id;
@@ -259,6 +269,7 @@ class FakeTimerRepository implements TimerRepository {
     required String colorHex,
     required int hourlyRateCents,
     int? taskMinutes,
+    EarlierWork? earlierWork,
   }) async {
     _check();
     final project = Project(
@@ -267,6 +278,17 @@ class FakeTimerRepository implements TimerRepository {
       colorHex: colorHex,
       hourlyRateCents: hourlyRateCents,
       taskMinutes: taskMinutes,
+      completedTasks: [
+        if (earlierWork != null)
+          CompletedTask(
+            id: 'task-${_nextId++}',
+            note: 'Earlier work',
+            minutes: earlierWork.minutes,
+            hourlyRateCents: earlierWork.hourlyRateCents,
+            amountCents: earlierWork.amountCents,
+            completedAt: _clock(),
+          ),
+      ],
     );
     _projects.insert(0, project);
     _timers.add(_timerFor(project));

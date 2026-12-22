@@ -330,7 +330,11 @@ void main() {
         final create = find.widgetWithText(PillButton, 'Create project');
         bool canCreate() => tester.widget<PillButton>(create).onPressed != null;
         Future<void> enter(String label, String text) async {
-          await tester.enterText(find.widgetWithText(TextField, label), text);
+          // Time for each task comes before time already worked.
+          await tester.enterText(
+            find.widgetWithText(TextField, label).first,
+            text,
+          );
           await tester.pumpAndSettle();
         }
 
@@ -710,4 +714,42 @@ void main() {
       });
     });
   }
+
+  testWidgets('work done elsewhere is saved as a first task', (tester) async {
+    final store = await pump(tester, phone, []);
+    await tap(tester, find.text('Create a project'));
+    Future<void> enter(Finder field, String text) async {
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+    }
+
+    final create = find.widgetWithText(PillButton, 'Create project');
+    bool canCreate() => tester.widget<PillButton>(create).onPressed != null;
+    await enter(find.widgetWithText(TextField, 'Name'), 'Old client');
+    await enter(find.widgetWithText(TextField, r'Hourly rate ($)'), '70');
+    expect(canCreate(), isTrue);
+
+    // Time without an amount, or the other way round, isn't enough.
+    await enter(find.widgetWithText(TextField, 'Hours').last, '2');
+    await enter(find.widgetWithText(TextField, 'Minutes').last, '30');
+    expect(canCreate(), isFalse);
+    expect(
+      find.text('Enter both the time and what it earned, or leave both empty.'),
+      findsOneWidget,
+    );
+    await enter(find.widgetWithText(TextField, r'Already earned ($)'), '150');
+    expect(canCreate(), isTrue);
+    expect(find.textContaining('2 hours 30 minutes'), findsWidgets);
+    expect(find.textContaining(r'$150.00 ($60/h)'), findsOneWidget);
+    await tap(tester, create);
+
+    final created = store.projects.single;
+    expect(created.hourlyRateCents, 7000);
+    final task = created.completedTasks.single;
+    expect(task.minutes, 150);
+    expect(task.amountCents, 15000);
+    // Worked out from the two, not the project's rate.
+    expect(task.hourlyRateCents, 6000);
+    expect(created.taskTimer, isNull);
+  });
 }

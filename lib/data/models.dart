@@ -158,6 +158,18 @@ class CompletedTask {
   final DateTime completedAt;
 }
 
+/// Work done before a project was added here, saved as its first task.
+class EarlierWork {
+  const EarlierWork({required this.minutes, required this.amountCents})
+    : assert(minutes > 0);
+
+  final int minutes;
+  final int amountCents;
+
+  /// What it came to an hour.
+  int get hourlyRateCents => (amountCents * 60 / minutes).round();
+}
+
 /// How a task's time is counted: all the timer's sessions, rounded up to the
 /// minute. The server's `complete_task` has the final say on what's saved.
 int billableMinutes(Duration worked) => (worked.inMilliseconds / 60000).ceil();

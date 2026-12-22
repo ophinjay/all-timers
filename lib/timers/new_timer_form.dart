@@ -28,7 +28,8 @@ class NewTimerForm extends StatefulWidget {
 class _NewTimerFormState extends State<NewTimerForm> {
   final _name = TextEditingController();
   final _duration = DurationControllers();
-  late final _fields = [_name, ..._duration.all];
+  final _worked = DurationControllers();
+  late final _fields = [_name, ..._duration.all, ..._worked.all];
 
   _EndKind _endKind = _EndKind.none;
 
@@ -69,6 +70,12 @@ class _NewTimerFormState extends State<NewTimerForm> {
     return end != null && end.isAfter(now) ? end : null;
   }
 
+  /// Time already tracked elsewhere, if any was entered.
+  Duration? get _workedBefore {
+    final minutes = _worked.totalMinutes;
+    return minutes == null ? null : Duration(minutes: minutes);
+  }
+
   bool _canSubmit(DateTime now) =>
       _name.text.trim().isNotEmpty &&
       (_endKind == _EndKind.none || _endsAt(now) != null);
@@ -93,6 +100,7 @@ class _NewTimerFormState extends State<NewTimerForm> {
         name,
         endsAt: _endsAt(now),
         start: _startNow,
+        workedBefore: _workedBefore,
       );
       navigator.pop();
       if (!asWanted) {
@@ -237,6 +245,21 @@ class _NewTimerFormState extends State<NewTimerForm> {
             hint: 'What are you timing?',
             error: _error,
           ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Already worked',
+          style: BlocksType.body(15, 20, weight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        DurationFields(controllers: _worked, onSubmitted: _submit),
+        const SizedBox(height: 8),
+        Text(
+          _workedBefore == null
+              ? 'Time you tracked elsewhere. Leave empty if none.'
+              : 'Adds a session of '
+                    '${durationLabel(_workedBefore!.inMinutes)} before now.',
+          style: BlocksType.body(14, 20, color: BlocksColors.textMuted),
         ),
         const SizedBox(height: 18),
         Text(
